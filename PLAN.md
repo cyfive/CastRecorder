@@ -242,7 +242,7 @@ audiomixer ! audioconvert ! wavenc ! filesink location=merged.wav
 - **Создано:** `flatpak-manifest.json`
 - **Изменено:** `src/pipeline.py`, `src/window.py`, `PLAN.md`, `AGENTS.md`
 
-### Фаза 8 — Удаление источника
+### Фаза 8 — Удаление источника ✅
 - Кнопка удаления (×) в каждом `SourceRow` / `ChannelBox`
 - Подтверждение через `Gtk.AlertDialog` (если запись активна — запретить удаление)
 - Удаление источника из `project.sources` и `_channels`
@@ -250,10 +250,10 @@ audiomixer ! audioconvert ! wavenc ! filesink location=merged.wav
 - Запрет удаления во время записи (is_recording)
 - **Изменено:** `src/widgets/source_row.py`, `src/widgets/channel_box.py`, `src/window.py`, `PLAN.md`
 
-### Фаза 9 — Settings проекта
+### Фаза 9 — Settings проекта ✅
 - Пункт «_Settings» в меню (активен когда проект открыт)
 - `SettingsDialog` — модальное окно: name + output_dir (с Browse)
 - `app.settings` action, акселератор `<Control>comma`
 - Сохранение: обновление `project.name`, `project.output_dir`, `set_project_dirty`
 - **Создано:** `src/dialogs/settings_dialog.py`
-- **Изменено:** `src/window.py`, `src/main.py`, `PLAN.md`
+- **Изменено:** `src/window.py`, `src/main.py`, `PLAN.md`, `AGENTS.md`

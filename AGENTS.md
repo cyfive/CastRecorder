@@ -50,7 +50,8 @@ src/
     ├── about_dialog.py
     ├── add_source_dialog.py
     ├── new_project_dialog.py
-    └── export_dialog.py
+    ├── export_dialog.py
+    └── settings_dialog.py
 ```
 
 ## Ключевые решения
@@ -66,6 +67,8 @@ src/
 - **Мониторы:** мониторы выходов (loopback) — `.monitor` суффикс, `pulsesrc`/`pipewiresrc`
 - **UI из bus:** `GLib.idle_add` для обновления LevelIndicator из GStreamer bus thread
 - **AboutDialog:** в GTK 4 наследуется от `Gtk.Window`, нет сигнала `response`
+- **Удаление источника (Phase 8):** кнопка × в SourceRow, подтверждение через `Gtk.AlertDialog`, запрет во время записи
+- **Settings (Phase 9):** `SettingsDialog` редактирует name/output_dir проекта, `app.settings` action, акселератор `<Control>,`
 
 ## Git
 
@@ -97,3 +100,5 @@ Resume снимает пробу, запись продолжается в то�
 5. GStreamer pipeline (level preview, record, pause, stop)
 6. Export/Merge (audiomixer, диалог)
 7. Полировка (хоткеи, ошибки, Flatpak, Pause — GstPadProbe)
+8. Удаление источника (кнопка ×, подтверждение, запрет при записи)
+9. Settings проекта (SettingsDialog: name + output_dir)
