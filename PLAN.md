@@ -172,10 +172,14 @@ gst-launch-1.0 audiorate ! audiomixer name=mix layout=0
 - **Создано:** `requirements.txt`, `meson.build`, `src/main.py`, `src/__init__.py`, `src/__main__.py`, `src/window.py`, `src/dialogs/__init__.py`, `src/dialogs/about_dialog.py`
 - **Запуск:** `python -m src`
 
-### Фаза 2 — Project
+### Фаза 2 — Project ✅
 - `project.py` — загрузка/сохранение YAML
-- NewProjectDialog, Open/Close/Save в меню
-- После создания/открытия проекта список источников отображается
+- NewProjectDialog (имя + output_dir с folder chooser)
+- Open/Close/Save в меню, акселераторы Ctrl+O/W/S
+- Close/Save неактивны без проекта
+- После создания/открытия проекта — заголовок окна и контентная область обновляются
+- **Создано:** `src/models.py`, `src/project.py`, `src/dialogs/new_project_dialog.py`
+- **Изменено:** `src/main.py`, `src/window.py`
 
 ### Фаза 3 — LevelIndicator + SourceRow
 - Кастомный `LevelIndicator` (DrawingArea, snapshot)

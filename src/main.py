@@ -6,6 +6,9 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gio, GLib, Gtk
 
 from .dialogs.about_dialog import AboutDialog
+from .dialogs.new_project_dialog import NewProjectDialog
+from .models import Project, ChannelStrip
+from .project import ProjectManager
 from .window import MainWindow
 
 
@@ -15,6 +18,9 @@ class Application(Gtk.Application):
             application_id='com.podcastrecorder.app',
             flags=Gio.ApplicationFlags.FLAGS_NONE,
         )
+        self.current_project: Project | None = None
+        self.current_path: str | None = None
+        self.project_dirty: bool = False
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
@@ -27,13 +33,15 @@ class Application(Gtk.Application):
         open_project.connect('activate', self.on_open_project)
         self.add_action(open_project)
 
-        close_project = Gio.SimpleAction.new('close-project', None)
-        close_project.connect('activate', self.on_close_project)
-        self.add_action(close_project)
+        self._action_close_project = Gio.SimpleAction.new('close-project', None)
+        self._action_close_project.connect('activate', self.on_close_project)
+        self._action_close_project.set_enabled(False)
+        self.add_action(self._action_close_project)
 
-        save_project = Gio.SimpleAction.new('save-project', None)
-        save_project.connect('activate', self.on_save_project)
-        self.add_action(save_project)
+        self._action_save_project = Gio.SimpleAction.new('save-project', None)
+        self._action_save_project.connect('activate', self.on_save_project)
+        self._action_save_project.set_enabled(False)
+        self.add_action(self._action_save_project)
 
         about = Gio.SimpleAction.new('about', None)
         about.connect('activate', self.on_about)
@@ -51,42 +59,144 @@ class Application(Gtk.Application):
             win = MainWindow(application=self)
         win.present()
 
+    # --- project helpers ---
+
+    def _get_win(self):
+        return self.get_active_window()
+
+    def _update_actions(self):
+        has_project = self.current_project is not None
+        self._action_close_project.set_enabled(has_project)
+        self._action_save_project.set_enabled(has_project)
+
+    def _set_project(self, project: Project, path: str | None = None):
+        self.current_project = project
+        self.current_path = path
+        self.project_dirty = False
+        win = self._get_win()
+        if win:
+            win.set_project(project, path)
+        self._update_actions()
+
+    def _clear_project(self):
+        self.current_project = None
+        self.current_path = None
+        self.project_dirty = False
+        win = self._get_win()
+        if win:
+            win.clear_project()
+        self._update_actions()
+
+    # --- action handlers ---
+
     def on_new_project(self, action, param):
-        win = self.get_active_window()
+        win = self._get_win()
         if not win:
             return
-        self._not_implemented(win)
+        NewProjectDialog(win, on_created=self._on_project_created).present()
+
+    def _on_project_created(self, project: Project):
+        self._set_project(project)
 
     def on_open_project(self, action, param):
-        win = self.get_active_window()
+        win = self._get_win()
         if not win:
             return
-        self._not_implemented(win)
+        dialog = Gtk.FileDialog()
+        dialog.set_title('Open Project')
+        ff = Gtk.FileFilter()
+        ff.set_name('Project files (*.yaml)')
+        ff.add_pattern('*.yaml')
+        dialog.set_default_filter(ff)
+        dialog.open(win, None, self._on_open_file)
+
+    def _on_open_file(self, dialog, result):
+        try:
+            file = dialog.open_finish(result)
+            if not file:
+                return
+            path = file.get_path()
+            project = ProjectManager.load(path)
+            self._set_project(project, path)
+        except GLib.Error:
+            pass
 
     def on_close_project(self, action, param):
-        win = self.get_active_window()
-        if not win:
-            return
-        self._not_implemented(win)
+        if self.project_dirty:
+            win = self._get_win()
+            if win:
+                confirm = Gtk.AlertDialog(
+                    message='Save changes before closing?',
+                    detail='Project has unsaved changes.',
+                )
+                confirm.set_buttons(['Cancel', 'Discard', 'Save'])
+                confirm.set_cancel_button(0)
+                confirm.set_default_button(2)
+                confirm.choose(win, None, self._on_close_confirm)
+            else:
+                self._clear_project()
+        else:
+            self._clear_project()
+
+    def _on_close_confirm(self, dialog, result):
+        try:
+            btn = dialog.choose_finish(result)
+            if btn == 2:  # Save
+                self._save_or_save_as()
+                self._clear_project()
+            elif btn == 1:  # Discard
+                self._clear_project()
+        except GLib.Error:
+            pass
 
     def on_save_project(self, action, param):
-        win = self.get_active_window()
-        if not win:
+        self._save_or_save_as()
+
+    def _save_or_save_as(self):
+        if self.current_path:
+            self._do_save(self.current_path)
+        else:
+            win = self._get_win()
+            if not win:
+                return
+            dialog = Gtk.FileDialog()
+            dialog.set_title('Save Project')
+            dialog.set_initial_name(
+                f'{self.current_project.name.lower().replace(" ", "_")}.yaml'
+                if self.current_project else 'project.yaml',
+            )
+            ff = Gtk.FileFilter()
+            ff.set_name('YAML files (*.yaml)')
+            ff.add_pattern('*.yaml')
+            dialog.set_default_filter(ff)
+            dialog.save(win, None, self._on_save_file)
+
+    def _on_save_file(self, dialog, result):
+        try:
+            file = dialog.save_finish(result)
+            if not file:
+                return
+            path = file.get_path()
+            self._do_save(path)
+        except GLib.Error:
+            pass
+
+    def _do_save(self, path: str):
+        if not self.current_project:
             return
-        self._not_implemented(win)
+        ProjectManager.save(self.current_project, path)
+        self.current_path = path
+        self.project_dirty = False
+        win = self._get_win()
+        if win:
+            win.project_path = path
+            win.project_dirty = False
+            win._update_title()
 
     def on_about(self, action, param):
-        win = self.get_active_window()
-        if not win:
-            return
-        AboutDialog.show(win)
-
-    def _not_implemented(self, parent):
-        dialog = Gtk.AlertDialog(
-            message='Not implemented yet',
-            detail='This feature will be available in a future phase.',
-        )
-        dialog.show(parent)
+        win = self._get_win()
+        if win:
+            AboutDialog.show(win)
 
 
 def main():

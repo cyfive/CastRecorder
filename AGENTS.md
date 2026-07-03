@@ -61,6 +61,12 @@ src/
 - **VolumeButton:** встроенный `Gtk.VolumeButton` GTK 4
 - **Hamburger:** `Gtk.MenuButton` + `Gtk.PopoverMenu`
 
+## Git
+
+- Коммит после окончания каждой фазы
+- Перед коммитом проверить `.gitignore` (не должно быть `__pycache__/`, `build/`, `*.pyc`)
+- Формат сообщения: `Phase N: название` + тело с списком ключевых изменений
+
 ## Пайплайны GStreamer
 
 **Level preview:** `autoaudiosrc ! level ! queue ! fakesink`
