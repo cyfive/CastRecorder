@@ -48,12 +48,15 @@ def _db_to_level(db: float) -> float:
 
 class _PerSourcePipeline:
     def __init__(self, index: int, device_id: str, device_is_stereo: bool,
-                 level_cb: LevelCallback, stopped_cb: Callable[[], None] | None = None):
+                 level_cb: LevelCallback,
+                 stopped_cb: Callable[[], None] | None = None,
+                 error_cb: ErrorCallback | None = None):
         self.index = index
         self._device_id = device_id
         self._is_stereo = device_is_stereo
         self._level_cb = level_cb
         self._stopped_cb = stopped_cb
+        self._error_cb = error_cb
         self.pipeline: Gst.Pipeline | None = None
         self._recording = False
 
@@ -142,6 +145,7 @@ class _PerSourcePipeline:
         bus = pipeline.get_bus()
         bus.add_signal_watch()
         bus.connect('message::element', self._on_level_message)
+        bus.connect('message::error', self._on_error_msg)
 
         if record:
             bus.connect('message::eos', self._on_eos)
@@ -175,14 +179,22 @@ class _PerSourcePipeline:
         if self._stopped_cb:
             self._stopped_cb()
 
+    def _on_error_msg(self, bus, msg):
+        err, debug = msg.parse_error()
+        self._set_null()
+        if self._error_cb:
+            self._error_cb(f'{err}')
+
 
 class RecordingSession:
     def __init__(self, sources: list[ChannelStrip], output_dir: str,
-                 on_level: LevelCallback, on_stopped: StoppedCallback):
+                 on_level: LevelCallback, on_stopped: StoppedCallback,
+                 on_error: ErrorCallback | None = None):
         self._sources = sources
         self._output_dir = output_dir
         self._on_level = on_level
         self._on_stopped = on_stopped
+        self._on_error = on_error
         self._pipelines: list[_PerSourcePipeline] = []
         self._pending_stops = 0
         self._recording = False
@@ -212,6 +224,7 @@ class RecordingSession:
                 device_is_stereo=src.is_stereo,
                 level_cb=self._on_level,
                 stopped_cb=self._on_pipeline_stopped,
+                error_cb=self._on_error,
             )
             pp.start_preview()
             self._pipelines.append(pp)
@@ -229,6 +242,7 @@ class RecordingSession:
                 device_is_stereo=src.is_stereo,
                 level_cb=self._on_level,
                 stopped_cb=self._on_pipeline_stopped,
+                error_cb=self._on_error,
             )
             out = self._output_path(src, i)
             self._recorded_paths.append(out)

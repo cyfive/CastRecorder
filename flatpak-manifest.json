@@ -1,0 +1,42 @@
+{
+  "app-id": "com.podcastrecorder.app",
+  "runtime": "org.gnome.Platform",
+  "runtime-version": "47",
+  "sdk": "org.gnome.Sdk",
+  "command": "podcast-recorder",
+  "finish-args": [
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--share=ipc",
+    "--device=dri",
+    "--socket=pulseaudio",
+    "--filesystem=home"
+  ],
+  "modules": [
+    {
+      "name": "python3-pyyaml",
+      "buildsystem": "simple",
+      "build-commands": [
+        "pip3 install --prefix=/app PyYAML"
+      ]
+    },
+    {
+      "name": "podcast-recorder",
+      "buildsystem": "simple",
+      "build-commands": [
+        "cp -r src /app/src",
+        "cp -r LICENSE /app/",
+        "mkdir -p /app/bin",
+        "echo '#!/bin/sh' > /app/bin/podcast-recorder",
+        "echo 'exec python3 -m src' >> /app/bin/podcast-recorder",
+        "chmod +x /app/bin/podcast-recorder"
+      ],
+      "sources": [
+        {
+          "type": "dir",
+          "path": "."
+        }
+      ]
+    }
+  ]
+}

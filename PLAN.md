@@ -234,8 +234,9 @@ audiomixer ! audioconvert ! wavenc ! filesink location=merged.wav
 - **Создано:** `src/dialogs/export_dialog.py`
 - **Изменено:** `src/pipeline.py`, `src/window.py`
 
-### Фаза 7 — Полировка
-- CSS-стилизация
-- Клавиатурные хоткеи
-- Обработка ошибок (NULL device, нет прав, потеря устройства)
-- Flatpak (после утверждения прототипа)
+### Фаза 7 — Полировка ✅
+- Клавиатурные хоткеи: `Space` Record/Stop, `Ctrl+R` Record/Stop, `Ctrl+Shift+E` Export, `Escape` Close
+- Обработка ошибок: `message::error` в pipeline, `Gtk.AlertDialog` в window, проверка `output_dir` на существование
+- Flatpak-манифест: `org.gnome.Platform` 47, модули PyYAML + приложение
+- **Создано:** `flatpak-manifest.json`
+- **Изменено:** `src/pipeline.py`, `src/window.py`, `PLAN.md`

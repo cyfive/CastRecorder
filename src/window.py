@@ -16,7 +16,9 @@
 import gi
 gi.require_version('Gtk', '4.0')
 
-from gi.repository import Gio, GLib, Gtk
+from pathlib import Path
+
+from gi.repository import Gdk, Gio, GLib, Gtk
 
 from .dialogs.add_source_dialog import AddSourceDialog
 from .dialogs.export_dialog import ExportDialog
@@ -43,6 +45,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._build_menu()
         self._build_header()
         self._build_layout()
+        self._build_shortcuts()
         self._show_empty_state()
 
     def _build_menu(self):
@@ -106,6 +109,28 @@ class MainWindow(Gtk.ApplicationWindow):
         self._actionbar.pack_start(self._pause_btn)
         self._actionbar.pack_end(self._export_btn)
 
+    def _build_shortcuts(self):
+        ctrl = Gtk.EventControllerKey()
+        ctrl.connect('key-pressed', self._on_key_pressed)
+        self.add_controller(ctrl)
+
+    def _on_key_pressed(self, controller, keyval, keycode, state):
+        if keyval == Gdk.KEY_Escape:
+            self.close()
+            return True
+        if state & Gdk.ModifierType.CONTROL_MASK:
+            if keyval == Gdk.KEY_r:
+                self._on_record(self._record_btn)
+                return True
+            if keyval == Gdk.KEY_E and state & Gdk.ModifierType.SHIFT_MASK:
+                self._on_export(self._export_btn)
+                return True
+            return False
+        if keyval == Gdk.KEY_space:
+            self._on_record(self._record_btn)
+            return True
+        return False
+
     def _show_empty_state(self):
         self._stop_session()
         self._channels.clear()
@@ -146,6 +171,7 @@ class MainWindow(Gtk.ApplicationWindow):
             output_dir=self.project.output_dir,
             on_level=self._on_level,
             on_stopped=self._on_session_stopped,
+            on_error=self._on_pipeline_error,
         )
         self._session.start_previews()
         self._update_action_buttons()
@@ -167,12 +193,14 @@ class MainWindow(Gtk.ApplicationWindow):
             self._session.stop()
         else:
             self._session.cleanup() if self._session else None
+            self._check_output_dir()
             self._recorded_files = []
             self._session = RecordingSession(
                 sources=self.project.sources,
                 output_dir=self.project.output_dir,
                 on_level=self._on_level,
                 on_stopped=self._on_session_stopped,
+                on_error=self._on_pipeline_error,
             )
             self._session.start_recording()
             self._update_action_buttons()
@@ -205,6 +233,27 @@ class MainWindow(Gtk.ApplicationWindow):
             project_name=self.project.name,
             output_dir=self.project.output_dir,
         ).present()
+
+    def _check_output_dir(self):
+        if not self.project or not self.project.output_dir:
+            return
+        out = Path(self.project.output_dir)
+        if not out.exists():
+            try:
+                out.mkdir(parents=True, exist_ok=True)
+            except OSError as e:
+                self._show_error(f'Cannot create output directory:\n{e}')
+
+    def _on_pipeline_error(self, message: str):
+        GLib.idle_add(self._show_error, message)
+
+    def _show_error(self, message: str):
+        dialog = Gtk.AlertDialog(
+            message='Error',
+            detail=message,
+        )
+        dialog.set_buttons(['OK'])
+        dialog.choose(self, None, None, None)
 
     def _update_action_buttons(self):
         is_recording = self._session is not None and self._session.is_recording
