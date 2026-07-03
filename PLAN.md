@@ -1,0 +1,205 @@
+# Podcast Recorder — План разработки
+
+## Технологии
+
+| Компонент | Технология |
+|-----------|-----------|
+| Язык | Python 3.11+ |
+| UI | GTK 4 (PyGObject / `gi`) |
+| Аудио | GStreamer (`gst-python`) |
+| Хранилище проекта | YAML (PyYAML) |
+| Сборка | `meson` + `venv` |
+| Упаковка | Flatpak (после рабочего прототипа) |
+
+---
+
+## Структура проекта
+
+```
+podcast-recorder/
+├── data/                     # .ui / .css / .gresource.xml
+├── src/
+│   ├── __init__.py
+│   ├── main.py               # Gtk.Application
+│   ├── project.py            # Project — загрузка/сохранение YAML
+│   ├── window.py             # MainWindow
+│   ├── models.py             # ChannelStrip, RecordingSession
+│   ├── pipeline.py           # GStreamer: per-source level + record
+│   ├── device_monitor.py     # GstDeviceMonitor
+│   ├── widgets/
+│   │   ├── level_indicator.py   # DrawingArea (L / R / M)
+│   │   ├── source_row.py        # одна строка канала
+│   │   └── channel_box.py       # Box для source_row
+│   └── dialogs/
+│       ├── about_dialog.py
+│       ├── add_source_dialog.py
+│       ├── new_project_dialog.py
+│       └── export_dialog.py
+├── tests/
+└── meson.build
+```
+
+---
+
+## Интерфейс и виджеты GTK 4
+
+| Окно / Компонент | GTK 4 виджеты |
+|------------------|--------------|
+| **MainWindow** | `Gtk.ApplicationWindow`, `Gtk.HeaderBar` + `Gtk.MenuButton` (PopoverMenu), `Gtk.ScrolledWindow` + `Gtk.ListView`, `Gtk.ActionBar` |
+| **About** | `Gtk.AboutDialog` |
+| **Add Source** | `Gtk.Window` modal, `Gtk.DropDown`, LevelIndicator (L/R/M) |
+| **New Project** | `Gtk.Dialog` — имя проекта + `Gtk.FileChooser` каталога |
+| **Export / Merge** | `Gtk.Dialog` — имя выходного WAV |
+| **LevelIndicator** | `Gtk.DrawingArea`, кастомный snapshot — заполненный прямоугольник |
+
+### Окно «About»
+
+- Заголовок: «About»
+- Логотип
+- Название: «Podcast Recorder»
+- Автор: «Stanislav V. Emets»
+- Ссылка: `http://braininside.ru`
+- Кнопка Close
+
+### Главное окно «Podcast Recorder»
+
+- **HeaderBar** + **Hamburger Menu** (Gtk.MenuButton с PopoverMenu)
+- **Кнопки ActionBar:**
+  - «Record» — старт записи
+  - «Pause» — пауза
+  - «Merge / Export» — объединение WAV (активна после Stop)
+- **Вспомогательные кнопки:**
+  - «+» — добавить источник (открывает AddSourceDialog)
+  - Hamburger — меню проекта
+- **Список каналов** (Gtk.ListView, вертикальный стек), каждый:
+  - Название источника
+  - Два индикатора (L / R) для стерео, один (M) для моно
+  - VolumeButton
+
+### Окно «Add Source»
+
+- DropDown со списком доступных аудиоустройств
+- Два LevelIndicator (L / R) или один (M) — предпросмотр уровня
+- Кнопки: Cancel / Add
+
+---
+
+## Модели данных
+
+### Project (YAML)
+
+```yaml
+name: "My Podcast"
+output_dir: "/home/user/recordings/"
+sources:
+  - name: "Handsfree - MAJOR V"
+    device_id: "alsa_input.pci-0000_00_1f.3.analog-stereo"
+    is_stereo: true
+    volume: 0.8
+    muted: false
+  - name: "USB Microphone"
+    device_id: "alsa_input.usb-USB_Microphone-00.analog-mono"
+    is_stereo: false
+    volume: 0.6
+    muted: false
+```
+
+### Runtime-модели
+
+- **ChannelStrip** — `name`, `device_id`, `is_stereo`, `volume`, `muted`, `left_level` (0.0–1.0), `right_level` (0.0–1.0)
+- **RecordingSession** — `sources: list[ChannelStrip]`, `state: Idle | Recording | Paused`, `output_dir`, WAV filenames per source
+- **ProjectManager** — загрузка, сохранение, создание, закрытие YAML-проекта
+
+---
+
+## Аудио-пайплайн GStreamer
+
+### Level preview (на каждый источник)
+
+```
+autoaudiosrc device=<device_id> ! level name=level_<id> ! queue ! fakesink
+```
+
+Уровень читается из bus messages (RMS/peak). Обновляет LevelIndicator через сигнал.
+
+### Record
+
+```
+autoaudiosrc device=<device_id> ! tee name=t
+t. ! queue ! level ! queue ! fakesink
+t. ! queue ! audioconvert ! audioresample ! wavenc ! filesink location=<path>
+```
+
+- Каждый источник пишется в отдельный WAV:
+  `{output_dir}/{project_name}_{source_name}_{timestamp}.wav`
+- **Pause:** GStreamer pipeline → `GST_STATE_PAUSED`
+- **Stop:** EOS → закрытие файлов
+
+### Merge (после Stop)
+
+```
+gst-launch-1.0 audiorate ! audiomixer name=mix layout=0
+  ! wavenc ! filesink location=merged.wav
+```
+
+Или встроенный GStreamer pipeline из `pipeline.py`.
+
+---
+
+## Menu — Hamburger
+
+| Пункт | Действие |
+|-------|----------|
+| New Project | Диалог: имя + каталог, открывается пустой проект |
+| Open Project | FileChooser на `.yaml`, загружает источники |
+| Close Project | Спрашивает сохранить, возвращает в пустое состояние |
+| Save Project | Сохраняет текущие источники в YAML |
+| ——— | separator |
+| About | AboutDialog |
+| Quit | Выход |
+
+Пункты Project меню неактивны, пока открыт проект.
+
+---
+
+## Фазы реализации
+
+### Фаза 1 — Scaffold + MainWindow ✅
+- `meson.build` + точка входа `main.py`
+- Пустое MainWindow (HeaderBar, ActionBar, ScrolledWindow)
+- Hamburger с меню проекта + About + Quit
+- Gtk.Application, жизненный цикл
+- **Создано:** `requirements.txt`, `meson.build`, `src/main.py`, `src/__init__.py`, `src/__main__.py`, `src/window.py`, `src/dialogs/__init__.py`, `src/dialogs/about_dialog.py`
+- **Запуск:** `python -m src`
+
+### Фаза 2 — Project
+- `project.py` — загрузка/сохранение YAML
+- NewProjectDialog, Open/Close/Save в меню
+- После создания/открытия проекта список источников отображается
+
+### Фаза 3 — LevelIndicator + SourceRow
+- Кастомный `LevelIndicator` (DrawingArea, snapshot)
+- `SourceRow`: label + 2×Indicator (L/R) или 1 (M) + VolumeButton
+- `ChannelBox`: композиция для одного канала
+
+### Фаза 4 — Add Source
+- `device_monitor.py` — обёртка GstDeviceMonitor
+- AddSourceDialog: DropDown + предпросмотр уровня + Add/Cancel
+- Добавление источника в проект + ListView
+
+### Фаза 5 — GStreamer pipeline
+- Level preview (bus messages → LevelIndicator)
+- Record / Pause / Stop на каждый источник
+- Per-source WAV запись
+- Hotplug устройств
+
+### Фаза 6 — Export / Merge
+- ExportDialog с выбором имени
+- Audiomixer merger pipeline
+- Прогресс-бар при мерже
+
+### Фаза 7 — Полировка
+- CSS-стилизация
+- Клавиатурные хоткеи
+- Обработка ошибок (NULL device, нет прав, потеря устройства)
+- Flatpak (после утверждения прототипа)
