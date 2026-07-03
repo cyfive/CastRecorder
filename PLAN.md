@@ -86,7 +86,8 @@ podcast-recorder/
 
 - DropDown со списком доступных аудиоустройств (входы + мониторы выходов)
 - Мониторы отображаются как `Monitor of <имя> (Monitor, Stereo/Mono)`
-- Два LevelIndicator (L / R) или один (M) — предпросмотр уровня
+- `Gtk.Grid` с LevelIndicator (L / R) или (M) — предпросмотр уровня
+- VolumeButton растянут на обе строки (L/R) для одинаковой высоты
 - Кнопки: Cancel / Add
 
 ---
