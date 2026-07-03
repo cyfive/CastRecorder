@@ -22,6 +22,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 
 from .dialogs.add_source_dialog import AddSourceDialog
 from .dialogs.export_dialog import ExportDialog
+from .dialogs.settings_dialog import SettingsDialog
 from .models import Project, ChannelStrip
 from .pipeline import RecordingSession
 from .widgets.channel_box import ChannelBox
@@ -57,6 +58,10 @@ class MainWindow(Gtk.ApplicationWindow):
         project_section.append('_Close Project', 'app.close-project')
         project_section.append('_Save Project', 'app.save-project')
         menu.append_section(None, project_section)
+
+        settings_section = Gio.Menu()
+        settings_section.append('_Settings', 'app.settings')
+        menu.append_section(None, settings_section)
 
         app_section = Gio.Menu()
         app_section.append('_About', 'app.about')
@@ -281,6 +286,18 @@ class MainWindow(Gtk.ApplicationWindow):
 
         has_recorded = len(self._recorded_files) > 0
         self._export_btn.set_sensitive(has_recorded and not is_recording)
+
+    def _on_settings(self):
+        if self.project is None:
+            return
+        SettingsDialog(self, project=self.project, on_saved=self._on_settings_saved).present()
+
+    def _on_settings_saved(self):
+        self.project_dirty = True
+        app = self.get_application()
+        if app:
+            app.project_dirty = True
+        self._update_title()
 
     def _on_add_source(self, button):
         if self.project is None:

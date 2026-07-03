@@ -61,6 +61,10 @@ class Application(Gtk.Application):
         self._action_save_project.set_enabled(False)
         self.add_action(self._action_save_project)
 
+        settings = Gio.SimpleAction.new('settings', None)
+        settings.connect('activate', self.on_settings)
+        self.add_action(settings)
+
         about = Gio.SimpleAction.new('about', None)
         about.connect('activate', self.on_about)
         self.add_action(about)
@@ -69,6 +73,7 @@ class Application(Gtk.Application):
         self.set_accels_for_action('app.open-project', ['<Control>o'])
         self.set_accels_for_action('app.close-project', ['<Control>w'])
         self.set_accels_for_action('app.save-project', ['<Control>s'])
+        self.set_accels_for_action('app.settings', ['<Control>comma'])
         self.set_accels_for_action('app.quit', ['<Control>q'])
 
     def do_activate(self):
@@ -210,6 +215,11 @@ class Application(Gtk.Application):
             win.project_path = path
             win.project_dirty = False
             win._update_title()
+
+    def on_settings(self, action, param):
+        win = self._get_win()
+        if win:
+            win._on_settings()
 
     def on_about(self, action, param):
         win = self._get_win()
