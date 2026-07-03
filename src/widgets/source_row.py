@@ -23,7 +23,7 @@ from .level_indicator import LevelIndicator
 
 
 class SourceRow(Gtk.Box):
-    def __init__(self, source: ChannelStrip, **kwargs):
+    def __init__(self, source: ChannelStrip, on_delete=None, **kwargs):
         super().__init__(
             orientation=Gtk.Orientation.VERTICAL,
             spacing=4,
@@ -31,9 +31,21 @@ class SourceRow(Gtk.Box):
         )
         self._source = source
 
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         name_label = Gtk.Label(label=f'Input source: {source.name}')
         name_label.set_halign(Gtk.Align.START)
-        self.append(name_label)
+        name_label.set_hexpand(True)
+        header.append(name_label)
+
+        if on_delete:
+            delete_btn = Gtk.Button.new_from_icon_name('edit-delete-symbolic')
+            delete_btn.set_tooltip_text('Remove source')
+            delete_btn.set_valign(Gtk.Align.CENTER)
+            delete_btn.add_css_class('flat')
+            delete_btn.connect('clicked', lambda b: on_delete())
+            header.append(delete_btn)
+
+        self.append(header)
 
         grid = Gtk.Grid(column_spacing=8, row_spacing=2)
 

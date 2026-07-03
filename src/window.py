@@ -155,8 +155,11 @@ class MainWindow(Gtk.ApplicationWindow):
         box.set_margin_top(12)
         box.set_margin_bottom(24)
 
-        for source in self.project.sources:
-            channel = ChannelBox(source=source)
+        for source in list(self.project.sources):
+            channel = ChannelBox(
+                source=source,
+                on_delete=lambda s=source: self._on_delete_source(s),
+            )
             box.append(channel)
             self._channels.append(channel)
 
@@ -286,6 +289,40 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _on_source_added(self, source: ChannelStrip):
         self.project.sources.append(source)
+        self.project_dirty = True
+        app = self.get_application()
+        if app:
+            app.project_dirty = True
+        self._show_project_content()
+
+    def _on_delete_source(self, source: ChannelStrip):
+        if self._session and self._session.is_recording:
+            dialog = Gtk.AlertDialog(
+                message='Cannot remove source',
+                detail='Stop recording before removing a source.',
+            )
+            dialog.set_buttons(['OK'])
+            dialog.choose(self, None, None, None)
+            return
+
+        dialog = Gtk.AlertDialog(
+            message=f'Remove "{source.name}"?',
+            detail='This will remove the source from the project.',
+        )
+        dialog.set_buttons(['Cancel', 'Remove'])
+        dialog.set_cancel_button(0)
+        dialog.set_default_button(1)
+        dialog.choose(self, None, self._on_delete_confirm, source)
+
+    def _on_delete_confirm(self, dialog, result, source):
+        try:
+            btn = dialog.choose_finish(result)
+        except GLib.Error:
+            return
+        if btn != 1:
+            return
+        if source in self.project.sources:
+            self.project.sources.remove(source)
         self.project_dirty = True
         app = self.get_application()
         if app:
