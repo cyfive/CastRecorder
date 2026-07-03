@@ -4,6 +4,8 @@
 
 Приложение для многоканальной записи подкастов. Python 3.11+ / GTK 4 / GStreamer.
 
+Лицензия: GNU GPL v3 or later. Автор: Stanislav V. Emets <stas@emets.su>.
+
 ## Команды
 
 ```bash
@@ -60,6 +62,9 @@ src/
 - **Индикаторы:** кастомный `Gtk.DrawingArea` с snapshot
 - **VolumeButton:** встроенный `Gtk.VolumeButton` GTK 4
 - **Hamburger:** `Gtk.MenuButton` + `Gtk.PopoverMenu`
+- **Источники:** `Gst.Device.create_element()` вместо `autoaudiosrc device=<string>`
+- **UI из bus:** `GLib.idle_add` для обновления LevelIndicator из GStreamer bus thread
+- **AboutDialog:** в GTK 4 наследуется от `Gtk.Window`, нет сигнала `response`
 
 ## Git
 
@@ -69,9 +74,12 @@ src/
 
 ## Пайплайны GStreamer
 
-**Level preview:** `autoaudiosrc ! level ! queue ! fakesink`
-**Record:** `autoaudiosrc ! tee ! queue ! level ! fakesink` + `wavenc ! filesink`
+**Level preview:** `<source-element> ! level ! queue ! fakesink`
+**Record:** `<source-element> ! level ! tee ! queue ! fakesink` + `queue ! audioconvert ! audioresample ! wavenc ! filesink`
 **Merge:** `audiorate ! audiomixer ! wavenc ! filesink`
+
+Источник создаётся через `device_monitor.create_source_element(device_id)`,
+который вызывает `Gst.Device.create_element()` — возвращает pulsesrc/alsasrc.
 
 ## Порядок работ (фазы)
 

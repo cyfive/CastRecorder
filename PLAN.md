@@ -11,6 +11,11 @@
 | Сборка | `meson` + `venv` |
 | Упаковка | Flatpak (после рабочего прототипа) |
 
+## Лицензия
+
+GNU General Public License v3 or later (GPL-3.0-or-later).
+Автор: Stanislav V. Emets <stas@emets.su>.
+
 ---
 
 ## Структура проекта
@@ -57,9 +62,10 @@ podcast-recorder/
 - Заголовок: «About»
 - Логотип
 - Название: «Podcast Recorder»
-- Автор: «Stanislav V. Emets»
+- Автор: «Stanislav V. Emets <stas@emets.su>»
+- Версия: 0.1.0
 - Ссылка: `http://braininside.ru`
-- Кнопка Close
+- Лицензия: GPL-3.0-or-later
 
 ### Главное окно «Podcast Recorder»
 
@@ -114,35 +120,41 @@ sources:
 
 ## Аудио-пайплайн GStreamer
 
+### Создание элемента источника
+
+Вместо `autoaudiosrc device=<string>` используется `Gst.Device.create_element()`
+через `device_monitor.create_source_element(device_id)` — возвращает готовый
+элемент (pulsesrc / alsasrc), настроенный на нужное устройство.
+
 ### Level preview (на каждый источник)
 
 ```
-autoaudiosrc device=<device_id> ! level name=level_<id> ! queue ! fakesink
+<source-element> ! level ! queue ! fakesink
 ```
 
-Уровень читается из bus messages (RMS/peak). Обновляет LevelIndicator через сигнал.
+Уровень читается из bus messages (RMS/peak, dB → 0.0–1.0).
+Обновляет LevelIndicator по `GLib.idle_add` из потока bus.
 
 ### Record
 
 ```
-autoaudiosrc device=<device_id> ! tee name=t
-t. ! queue ! level ! queue ! fakesink
+<source-element> ! level ! tee name=t
+t. ! queue ! fakesink
 t. ! queue ! audioconvert ! audioresample ! wavenc ! filesink location=<path>
 ```
 
 - Каждый источник пишется в отдельный WAV:
-  `{output_dir}/{project_name}_{source_name}_{timestamp}.wav`
-- **Pause:** GStreamer pipeline → `GST_STATE_PAUSED`
-- **Stop:** EOS → закрытие файлов
+  `{source_name}_{timestamp}.wav` (в `output_dir` из проекта)
+- **Pause:** `pipeline.set_state(Gst.State.PAUSED)`
+- **Stop:** `pipeline.send_event(Gst.Event.new_eos())` → EOS на bus → `set_state(NULL)`
+- WAV: IEEE float, 32-bit, 48 kHz, моно/стерео по источнику
 
 ### Merge (после Stop)
 
 ```
-gst-launch-1.0 audiorate ! audiomixer name=mix layout=0
+audiorate ! audiomixer name=mix layout=0
   ! wavenc ! filesink location=merged.wav
 ```
-
-Или встроенный GStreamer pipeline из `pipeline.py`.
 
 ---
 
