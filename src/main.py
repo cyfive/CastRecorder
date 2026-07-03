@@ -16,9 +16,10 @@
 import sys
 
 import gi
+gi.require_version('Gst', '1.0')
 gi.require_version('Gtk', '4.0')
 
-from gi.repository import Gio, GLib, Gtk
+from gi.repository import Gio, GLib, Gst, Gtk
 
 from .dialogs.about_dialog import AboutDialog
 from .dialogs.new_project_dialog import NewProjectDialog
@@ -39,6 +40,8 @@ class Application(Gtk.Application):
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
+
+        Gst.init(None)
 
         new_project = Gio.SimpleAction.new('new-project', None)
         new_project.connect('activate', self.on_new_project)
