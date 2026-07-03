@@ -181,10 +181,14 @@ gst-launch-1.0 audiorate ! audiomixer name=mix layout=0
 - **Создано:** `src/models.py`, `src/project.py`, `src/dialogs/new_project_dialog.py`
 - **Изменено:** `src/main.py`, `src/window.py`
 
-### Фаза 3 — LevelIndicator + SourceRow
-- Кастомный `LevelIndicator` (DrawingArea, snapshot)
-- `SourceRow`: label + 2×Indicator (L/R) или 1 (M) + VolumeButton
-- `ChannelBox`: композиция для одного канала
+### Фаза 3 — LevelIndicator + SourceRow ✅
+- Кастомный `LevelIndicator` (DrawingArea, do_snapshot, цвет: зелёный→жёлтый→красный)
+- `SourceRow`: label + Grid(L-индикатор/R-индикатор + VolumeButton) для стерео
+- Для моно: один индикатор «M» + VolumeButton
+- `ChannelBox`: Frame + SourceRow
+- MainWindow использует ChannelBox для отображения списка источников проекта
+- **Создано:** `src/widgets/__init__.py`, `src/widgets/level_indicator.py`, `src/widgets/source_row.py`, `src/widgets/channel_box.py`
+- **Изменено:** `src/window.py`
 
 ### Фаза 4 — Add Source
 - `device_monitor.py` — обёртка GstDeviceMonitor

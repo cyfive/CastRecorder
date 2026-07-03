@@ -1,0 +1,73 @@
+import gi
+gi.require_version('Gtk', '4.0')
+
+from gi.repository import Gtk
+
+from ..models import ChannelStrip
+from .level_indicator import LevelIndicator
+
+
+class SourceRow(Gtk.Box):
+    def __init__(self, source: ChannelStrip, **kwargs):
+        super().__init__(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=4,
+            **kwargs,
+        )
+        self._source = source
+
+        name_label = Gtk.Label(label=f'Input source: {source.name}')
+        name_label.set_halign(Gtk.Align.START)
+        self.append(name_label)
+
+        grid = Gtk.Grid(column_spacing=8, row_spacing=2)
+
+        if source.is_stereo:
+            l_label = Gtk.Label(label='L')
+            l_label.set_width_chars(2)
+            l_label.set_halign(Gtk.Align.START)
+            l_label.set_valign(Gtk.Align.CENTER)
+            grid.attach(l_label, 0, 0, 1, 1)
+
+            self._l_indicator = LevelIndicator()
+            grid.attach(self._l_indicator, 1, 0, 1, 1)
+
+            self._vol_btn = Gtk.VolumeButton()
+            self._vol_btn.set_value(source.volume)
+            self._vol_btn.connect('value-changed', self._on_volume_changed)
+            grid.attach(self._vol_btn, 2, 0, 1, 1)
+
+            r_label = Gtk.Label(label='R')
+            r_label.set_width_chars(2)
+            r_label.set_halign(Gtk.Align.START)
+            r_label.set_valign(Gtk.Align.CENTER)
+            grid.attach(r_label, 0, 1, 1, 1)
+
+            self._r_indicator = LevelIndicator()
+            grid.attach(self._r_indicator, 1, 1, 1, 1)
+        else:
+            m_label = Gtk.Label(label='M')
+            m_label.set_width_chars(2)
+            m_label.set_halign(Gtk.Align.START)
+            m_label.set_valign(Gtk.Align.CENTER)
+            grid.attach(m_label, 0, 0, 1, 1)
+
+            self._l_indicator = LevelIndicator()
+            grid.attach(self._l_indicator, 1, 0, 1, 1)
+
+            self._vol_btn = Gtk.VolumeButton()
+            self._vol_btn.set_value(source.volume)
+            self._vol_btn.connect('value-changed', self._on_volume_changed)
+            grid.attach(self._vol_btn, 2, 0, 1, 1)
+
+            self._r_indicator = None
+
+        self.append(grid)
+
+    def set_levels(self, left: float, right: float | None = None):
+        self._l_indicator.set_level(left)
+        if self._r_indicator is not None and right is not None:
+            self._r_indicator.set_level(right)
+
+    def _on_volume_changed(self, btn, value):
+        self._source.volume = value

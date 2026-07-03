@@ -4,6 +4,7 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gio, GLib, Gtk
 
 from .models import Project, ChannelStrip
+from .widgets.channel_box import ChannelBox
 
 
 class MainWindow(Gtk.ApplicationWindow):
@@ -91,15 +92,11 @@ class MainWindow(Gtk.ApplicationWindow):
         box.set_margin_start(12)
         box.set_margin_end(12)
         box.set_margin_top(12)
+        box.set_margin_bottom(24)
 
-        header_label = Gtk.Label()
-        header_label.set_markup(
-            f'<b>Project: {GLib.markup_escape_text(self.project.name)}</b>\n'
-            f'Output: {GLib.markup_escape_text(self.project.output_dir)}\n'
-            f'Sources: {len(self.project.sources)}',
-        )
-        header_label.set_halign(Gtk.Align.START)
-        box.append(header_label)
+        for source in self.project.sources:
+            channel = ChannelBox(source=source)
+            box.append(channel)
 
         self._scrolled.set_child(box)
 
