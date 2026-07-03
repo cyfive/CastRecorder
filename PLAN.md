@@ -241,3 +241,11 @@ audiomixer ! audioconvert ! wavenc ! filesink location=merged.wav
 - Исправление Pause: `GstPadProbe BLOCK_DOWNSTREAM` на `q_record.sink` вместо `set_state(PAUSED)` — источник остаётся подключён, WAV не прерывается
 - **Создано:** `flatpak-manifest.json`
 - **Изменено:** `src/pipeline.py`, `src/window.py`, `PLAN.md`, `AGENTS.md`
+
+### Фаза 8 — Удаление источника
+- Кнопка удаления (×) в каждом `SourceRow` / `ChannelBox`
+- Подтверждение через `Gtk.AlertDialog` (если запись активна — запретить удаление)
+- Удаление источника из `project.sources` и `_channels`
+- Перестроение списка каналов через `_show_project_content()`
+- Запрет удаления во время записи (is_recording)
+- **Изменено:** `src/widgets/source_row.py`, `src/widgets/channel_box.py`, `src/window.py`, `PLAN.md`
