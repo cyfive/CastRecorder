@@ -59,6 +59,8 @@ class _PerSourcePipeline:
         self._error_cb = error_cb
         self.pipeline: Gst.Pipeline | None = None
         self._recording = False
+        self._record_queue_pad: Gst.Pad | None = None
+        self._block_probe_id: int | None = None
 
     def start_preview(self):
         self._build_pipeline(record=False)
@@ -79,20 +81,35 @@ class _PerSourcePipeline:
             self._set_null()
 
     def _set_null(self):
+        self._remove_block_probe()
         if self.pipeline:
             self.pipeline.set_state(Gst.State.NULL)
             self.pipeline = None
 
     def pause(self):
-        if self.pipeline:
-            self.pipeline.set_state(Gst.State.PAUSED)
+        if not self.pipeline or not self._recording:
+            return
+        if self._record_queue_pad and self._block_probe_id is None:
+            self._block_probe_id = self._record_queue_pad.add_probe(
+                Gst.PadProbeType.BLOCK_DOWNSTREAM,
+                self._on_block_data,
+            )
 
     def resume(self):
-        if self.pipeline:
-            self.pipeline.set_state(Gst.State.PLAYING)
+        self._remove_block_probe()
+
+    def _remove_block_probe(self):
+        if self._block_probe_id is not None and self._record_queue_pad:
+            self._record_queue_pad.remove_probe(self._block_probe_id)
+        self._block_probe_id = None
+
+    @staticmethod
+    def _on_block_data(pad, info):
+        return Gst.PadProbeReturn.DROP
 
     def _build_pipeline(self, record: bool):
         self._set_null()
+        self._remove_block_probe()
 
         pipeline = Gst.Pipeline.new(f'source-{self.index}')
 
@@ -110,6 +127,7 @@ class _PerSourcePipeline:
             sink_preview = Gst.ElementFactory.make('fakesink')
 
             q_record = Gst.ElementFactory.make('queue')
+            self._record_queue_pad = q_record.get_static_pad('sink')
             convert = Gst.ElementFactory.make('audioconvert')
             resample = Gst.ElementFactory.make('audioresample')
             wavenc = Gst.ElementFactory.make('wavenc')
@@ -141,6 +159,7 @@ class _PerSourcePipeline:
             queue.link(sink)
 
             self._filesink = None
+            self._record_queue_pad = None
 
         bus = pipeline.get_bus()
         bus.add_signal_watch()
