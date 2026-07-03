@@ -63,6 +63,7 @@ src/
 - **VolumeButton:** встроенный `Gtk.VolumeButton` GTK 4
 - **Hamburger:** `Gtk.MenuButton` + `Gtk.PopoverMenu`
 - **Источники:** `Gst.Device.create_element()` вместо `autoaudiosrc device=<string>`
+- **Мониторы:** мониторы выходов (loopback) — `.monitor` суффикс, `pulsesrc`/`pipewiresrc`
 - **UI из bus:** `GLib.idle_add` для обновления LevelIndicator из GStreamer bus thread
 - **AboutDialog:** в GTK 4 наследуется от `Gtk.Window`, нет сигнала `response`
 
@@ -80,6 +81,7 @@ src/
 
 Источник создаётся через `device_monitor.create_source_element(device_id)`,
 который вызывает `Gst.Device.create_element()` — возвращает pulsesrc/alsasrc.
+Для мониторов (`.monitor` суффикс) — `pulsesrc`/`pipewiresrc` напрямую.
 
 ## Порядок работ (фазы)
 

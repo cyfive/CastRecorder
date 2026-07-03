@@ -84,7 +84,8 @@ podcast-recorder/
 
 ### Окно «Add Source»
 
-- DropDown со списком доступных аудиоустройств
+- DropDown со списком доступных аудиоустройств (входы + мониторы выходов)
+- Мониторы отображаются как `Monitor of <имя> (Monitor, Stereo/Mono)`
 - Два LevelIndicator (L / R) или один (M) — предпросмотр уровня
 - Кнопки: Cancel / Add
 
@@ -125,6 +126,7 @@ sources:
 Вместо `autoaudiosrc device=<string>` используется `Gst.Device.create_element()`
 через `device_monitor.create_source_element(device_id)` — возвращает готовый
 элемент (pulsesrc / alsasrc), настроенный на нужное устройство.
+Для мониторов (`.monitor` суффикс) используется `pulsesrc`/`pipewiresrc` напрямую.
 
 ### Level preview (на каждый источник)
 
@@ -206,6 +208,7 @@ audiorate ! audiomixer name=mix layout=0
 - `device_monitor.py` — обёртка GstDeviceMonitor
 - AddSourceDialog: DropDown + предпросмотр уровня + Add/Cancel
 - Добавление источника в проект + ListView
+- Мониторы выходов (loopback): `.monitor` суффикс, `pulsesrc`/`pipewiresrc`
 - **Создано:** `src/device_monitor.py`, `src/dialogs/add_source_dialog.py`
 - **Изменено:** `src/window.py`
 
