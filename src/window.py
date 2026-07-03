@@ -5,6 +5,7 @@ from gi.repository import Gio, GLib, Gtk
 
 from .dialogs.add_source_dialog import AddSourceDialog
 from .models import Project, ChannelStrip
+from .pipeline import RecordingSession
 from .widgets.channel_box import ChannelBox
 
 
@@ -15,6 +16,9 @@ class MainWindow(Gtk.ApplicationWindow):
         self.project: Project | None = None
         self.project_path: str | None = None
         self.project_dirty: bool = False
+
+        self._session: RecordingSession | None = None
+        self._channels: list[ChannelBox] = []
 
         self.set_title('Podcast Recorder')
         self.set_default_size(800, 600)
@@ -66,18 +70,22 @@ class MainWindow(Gtk.ApplicationWindow):
         self._actionbar = Gtk.ActionBar()
         vbox.append(self._actionbar)
 
-        record_btn = Gtk.Button(label='Record')
-        record_btn.set_icon_name('media-record-symbolic')
-        record_btn.add_css_class('suggested-action')
+        self._record_btn = Gtk.Button(label='Record')
+        self._record_btn.set_icon_name('media-record-symbolic')
+        self._record_btn.add_css_class('suggested-action')
+        self._record_btn.connect('clicked', self._on_record)
 
-        pause_btn = Gtk.Button(label='Pause')
-        pause_btn.set_icon_name('media-playback-pause-symbolic')
-        pause_btn.set_sensitive(False)
+        self._pause_btn = Gtk.Button(label='Pause')
+        self._pause_btn.set_icon_name('media-playback-pause-symbolic')
+        self._pause_btn.set_sensitive(False)
+        self._pause_btn.connect('clicked', self._on_pause)
 
-        self._actionbar.pack_start(record_btn)
-        self._actionbar.pack_start(pause_btn)
+        self._actionbar.pack_start(self._record_btn)
+        self._actionbar.pack_start(self._pause_btn)
 
     def _show_empty_state(self):
+        self._stop_session()
+        self._channels.clear()
         placeholder = Gtk.Label(
             label='No project open.\nCreate or open a project to start recording.',
         )
@@ -87,6 +95,9 @@ class MainWindow(Gtk.ApplicationWindow):
         self._scrolled.set_child(placeholder)
 
     def _show_project_content(self):
+        self._stop_session()
+        self._channels.clear()
+
         box = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL,
             spacing=6,
@@ -99,8 +110,85 @@ class MainWindow(Gtk.ApplicationWindow):
         for source in self.project.sources:
             channel = ChannelBox(source=source)
             box.append(channel)
+            self._channels.append(channel)
 
         self._scrolled.set_child(box)
+        self._start_previews()
+
+    def _start_previews(self):
+        if not self.project or not self.project.sources:
+            return
+        self._session = RecordingSession(
+            sources=self.project.sources,
+            output_dir=self.project.output_dir,
+            on_level=self._on_level,
+            on_stopped=self._on_session_stopped,
+        )
+        self._session.start_previews()
+        self._update_action_buttons()
+
+    def _stop_session(self):
+        if self._session:
+            self._session.cleanup()
+            self._session = None
+        self._update_action_buttons()
+
+    def _on_level(self, index: int, left: float, right: float | None):
+        if index < len(self._channels):
+            GLib.idle_add(self._channels[index].set_levels, left, right)
+
+    def _on_record(self, button):
+        if not self.project or not self.project.sources:
+            return
+        if self._session and self._session.is_recording:
+            self._session.stop()
+        else:
+            self._session.cleanup() if self._session else None
+            self._session = RecordingSession(
+                sources=self.project.sources,
+                output_dir=self.project.output_dir,
+                on_level=self._on_level,
+                on_stopped=self._on_session_stopped,
+            )
+            self._session.start_recording()
+            self._update_action_buttons()
+
+    def _on_pause(self, button):
+        if not self._session:
+            return
+        if self._session.is_paused:
+            self._session.resume()
+            self._pause_btn.set_label('Pause')
+            self._pause_btn.set_icon_name('media-playback-pause-symbolic')
+        else:
+            self._session.pause()
+            self._pause_btn.set_label('Resume')
+            self._pause_btn.set_icon_name('media-playback-start-symbolic')
+
+    def _on_session_stopped(self):
+        self._session = None
+        self._start_previews()
+
+    def _update_action_buttons(self):
+        is_recording = self._session is not None and self._session.is_recording
+        has_sources = self.project is not None and len(self.project.sources) > 0
+
+        if is_recording:
+            self._record_btn.set_label('Stop')
+            self._record_btn.set_icon_name('media-playback-stop-symbolic')
+            self._record_btn.remove_css_class('suggested-action')
+            self._record_btn.add_css_class('destructive-action')
+            self._pause_btn.set_sensitive(True)
+        else:
+            self._record_btn.set_label('Record')
+            self._record_btn.set_icon_name('media-record-symbolic')
+            self._record_btn.remove_css_class('destructive-action')
+            self._record_btn.add_css_class('suggested-action')
+            self._pause_btn.set_label('Pause')
+            self._pause_btn.set_icon_name('media-playback-pause-symbolic')
+            self._pause_btn.set_sensitive(False)
+
+        self._add_btn.set_sensitive(not is_recording)
 
     def _on_add_source(self, button):
         if self.project is None:
@@ -123,6 +211,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._show_project_content()
 
     def clear_project(self):
+        self._stop_session()
         self.project = None
         self.project_path = None
         self.project_dirty = False

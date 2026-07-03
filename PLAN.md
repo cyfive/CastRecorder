@@ -197,11 +197,14 @@ gst-launch-1.0 audiorate ! audiomixer name=mix layout=0
 - **Создано:** `src/device_monitor.py`, `src/dialogs/add_source_dialog.py`
 - **Изменено:** `src/window.py`
 
-### Фаза 5 — GStreamer pipeline
-- Level preview (bus messages → LevelIndicator)
-- Record / Pause / Stop на каждый источник
-- Per-source WAV запись
-- Hotplug устройств
+### Фаза 5 — GStreamer pipeline ✅
+- `pipeline.py`: `_PerSourcePipeline` (preview-only / recording), `RecordingSession` (all sources)
+- Level preview из bus messages → LevelIndicator через callback
+- Record / Pause / Resume / Stop (EOS → proper WAV finalization)
+- Per-source float-32 WAV запись в output_dir
+- Record ↔ Stop toggle, Pause ↔ Resume toggle в ActionBar
+- **Создано:** `src/pipeline.py`
+- **Изменено:** `src/device_monitor.py` (create_source_element), `src/dialogs/add_source_dialog.py`, `src/window.py`
 
 ### Фаза 6 — Export / Merge
 - ExportDialog с выбором имени

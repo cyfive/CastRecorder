@@ -4,7 +4,7 @@ gi.require_version('Gst', '1.0')
 
 from gi.repository import GLib, Gst, Gtk
 
-from ..device_monitor import DeviceInfo, get_audio_sources
+from ..device_monitor import DeviceInfo, create_source_element, get_audio_sources
 from ..models import ChannelStrip
 from ..widgets.level_indicator import LevelIndicator
 
@@ -137,8 +137,9 @@ class AddSourceDialog(Gtk.Window):
     def _start_preview(self, device: DeviceInfo):
         self._stop_preview()
 
-        src = Gst.ElementFactory.make('autoaudiosrc')
-        src.set_property('device', device.device_id)
+        src = create_source_element(device.device_id)
+        if src is None:
+            return
 
         queue = Gst.ElementFactory.make('queue')
         convert = Gst.ElementFactory.make('audioconvert')

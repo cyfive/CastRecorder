@@ -20,49 +20,76 @@ def _ensure_gst():
         Gst.init(None)
 
 
-def get_audio_sources() -> list[DeviceInfo]:
+def _iter_devices():
+    """Yield (Gst.Device, props, caps) for each Audio/Source device."""
     _ensure_gst()
     monitor = Gst.DeviceMonitor()
     monitor.add_filter('Audio/Source')
     monitor.start()
-
-    devices: list[DeviceInfo] = []
     try:
         for dev in monitor.get_devices():
-            props = dev.get_properties()
-            caps = dev.get_caps()
-            if caps is None:
-                continue
-
-            caps_struct = caps.get_structure(0)
-            if caps_struct is None:
-                continue
-
-            channels = caps_struct.get_value('channels')
-            if not isinstance(channels, int) or channels < 1:
-                continue
-
-            device_id = ''
-            for key in ('node.name', 'alsa.device', 'object.path'):
-                try:
-                    v = props.get_value(key)
-                    if isinstance(v, str):
-                        device_id = v
-                        break
-                except Exception:
-                    continue
-
-            if not device_id:
-                continue
-
-            name = dev.get_display_name()
-
-            devices.append(DeviceInfo(
-                name=name,
-                device_id=device_id,
-                is_stereo=channels >= 2,
-            ))
+            yield dev, dev.get_properties(), dev.get_caps()
     finally:
         monitor.stop()
 
+
+def get_audio_sources() -> list[DeviceInfo]:
+    devices: list[DeviceInfo] = []
+    for dev, props, caps in _iter_devices():
+        if caps is None:
+            continue
+
+        caps_struct = caps.get_structure(0)
+        if caps_struct is None:
+            continue
+
+        channels = caps_struct.get_value('channels')
+        if not isinstance(channels, int) or channels < 1:
+            continue
+
+        device_id = ''
+        for key in ('node.name', 'alsa.device', 'object.path'):
+            try:
+                v = props.get_value(key)
+                if isinstance(v, str):
+                    device_id = v
+                    break
+            except Exception:
+                continue
+
+        if not device_id:
+            continue
+
+        name = dev.get_display_name()
+
+        devices.append(DeviceInfo(
+            name=name,
+            device_id=device_id,
+            is_stereo=channels >= 2,
+        ))
+
     return devices
+
+
+def create_source_element(device_id: str) -> Gst.Element | None:
+    """Create a GStreamer source element for the device matching device_id.
+
+    Uses Gst.Device.create_element() to get a properly configured source.
+    Falls back to autoaudiosrc if no matching device is found.
+    """
+    for dev, props, _ in _iter_devices():
+        try:
+            v = props.get_value('node.name')
+            if isinstance(v, str) and v == device_id:
+                return dev.create_element()
+        except Exception:
+            continue
+
+    el = Gst.ElementFactory.make('autoaudiosrc')
+    if el is None:
+        return None
+    try:
+        el.set_property('device', device_id)
+    except TypeError:
+        pass
+    return el
