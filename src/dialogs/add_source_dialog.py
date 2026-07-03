@@ -72,30 +72,27 @@ class AddSourceDialog(Gtk.Window):
         self._preview_box.set_visible(False)
         vbox.append(self._preview_box)
 
+        self._preview_grid = Gtk.Grid(column_spacing=8, row_spacing=2)
+
         self._l_label = Gtk.Label(label='')
         self._l_label.set_width_chars(2)
         self._l_label.set_halign(Gtk.Align.START)
+        self._l_label.set_valign(Gtk.Align.CENTER)
 
         self._l_indicator = LevelIndicator()
 
         self._vol_btn = Gtk.VolumeButton()
         self._vol_btn.set_value(0.8)
-
-        l_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        l_row.append(self._l_label)
-        l_row.append(self._l_indicator)
-        l_row.append(self._vol_btn)
-        self._preview_box.append(l_row)
+        self._vol_btn.set_valign(Gtk.Align.CENTER)
 
         self._r_label = Gtk.Label(label='')
         self._r_label.set_width_chars(2)
+        self._r_label.set_halign(Gtk.Align.START)
+        self._r_label.set_valign(Gtk.Align.CENTER)
 
         self._r_indicator = LevelIndicator()
 
-        r_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        r_row.append(self._r_label)
-        r_row.append(self._r_indicator)
-        self._preview_box.append(r_row)
+        self._preview_box.append(self._preview_grid)
 
         btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         btn_box.set_halign(Gtk.Align.END)
@@ -141,15 +138,19 @@ class AddSourceDialog(Gtk.Window):
         self._add_btn.set_sensitive(True)
 
     def _setup_preview_ui(self, device: DeviceInfo):
+        while child := self._preview_grid.get_first_child():
+            self._preview_grid.remove(child)
+
+        self._l_label.set_text('L' if device.is_stereo else 'M')
+        self._preview_grid.attach(self._l_label, 0, 0, 1, 1)
+        self._preview_grid.attach(self._l_indicator, 1, 0, 1, 1)
+        self._preview_grid.attach(self._vol_btn, 2, 0, 1, 2)
+
         if device.is_stereo:
-            self._l_label.set_text('L')
             self._r_label.set_text('R')
-            self._r_indicator.set_visible(True)
-            self._r_label.set_visible(True)
-        else:
-            self._l_label.set_text('M')
-            self._r_indicator.set_visible(False)
-            self._r_label.set_visible(False)
+            self._preview_grid.attach(self._r_label, 0, 1, 1, 1)
+            self._preview_grid.attach(self._r_indicator, 1, 1, 1, 1)
+
         self._preview_box.set_visible(True)
 
     def _start_preview(self, device: DeviceInfo):
