@@ -238,5 +238,6 @@ audiomixer ! audioconvert ! wavenc ! filesink location=merged.wav
 - Клавиатурные хоткеи: `Space` Record/Stop, `Ctrl+R` Record/Stop, `Ctrl+Shift+E` Export, `Escape` Close
 - Обработка ошибок: `message::error` в pipeline, `Gtk.AlertDialog` в window, проверка `output_dir` на существование
 - Flatpak-манифест: `org.gnome.Platform` 47, модули PyYAML + приложение
+- Исправление Pause: `GstPadProbe BLOCK_DOWNSTREAM` на `q_record.sink` вместо `set_state(PAUSED)` — источник остаётся подключён, WAV не прерывается
 - **Создано:** `flatpak-manifest.json`
-- **Изменено:** `src/pipeline.py`, `src/window.py`, `PLAN.md`
+- **Изменено:** `src/pipeline.py`, `src/window.py`, `PLAN.md`, `AGENTS.md`

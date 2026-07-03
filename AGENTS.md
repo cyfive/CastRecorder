@@ -83,6 +83,11 @@ src/
 который вызывает `Gst.Device.create_element()` — возвращает pulsesrc/alsasrc.
 Для мониторов (`.monitor` суффикс) — `pulsesrc`/`pipewiresrc` напрямую.
 
+**Pause (GstPadProbe):** при паузе pipeline остаётся в `PLAYING`. На `q_record.sink`
+вешается `GstPadProbe BLOCK_DOWNSTREAM` с `DROP` — данные в файл не пишутся, но
+источник и preview-ветка (`level ! fakesink`) продолжают работать.
+Resume снимает пробу, запись продолжается в тот же WAV.
+
 ## Порядок работ (фазы)
 
 1. Scaffold + MainWindow (HeaderBar, ActionBar, меню)
@@ -91,4 +96,4 @@ src/
 4. Add Source (DeviceMonitor, диалог, DropDown)
 5. GStreamer pipeline (level preview, record, pause, stop)
 6. Export/Merge (audiomixer, диалог)
-7. Полировка (CSS, хоткеи, ошибки, Flatpak)
+7. Полировка (хоткеи, ошибки, Flatpak, Pause — GstPadProbe)
