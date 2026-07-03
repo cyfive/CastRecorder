@@ -190,10 +190,12 @@ gst-launch-1.0 audiorate ! audiomixer name=mix layout=0
 - **Создано:** `src/widgets/__init__.py`, `src/widgets/level_indicator.py`, `src/widgets/source_row.py`, `src/widgets/channel_box.py`
 - **Изменено:** `src/window.py`
 
-### Фаза 4 — Add Source
+### Фаза 4 — Add Source ✅
 - `device_monitor.py` — обёртка GstDeviceMonitor
 - AddSourceDialog: DropDown + предпросмотр уровня + Add/Cancel
 - Добавление источника в проект + ListView
+- **Создано:** `src/device_monitor.py`, `src/dialogs/add_source_dialog.py`
+- **Изменено:** `src/window.py`
 
 ### Фаза 5 — GStreamer pipeline
 - Level preview (bus messages → LevelIndicator)

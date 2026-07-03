@@ -3,6 +3,7 @@ gi.require_version('Gtk', '4.0')
 
 from gi.repository import Gio, GLib, Gtk
 
+from .dialogs.add_source_dialog import AddSourceDialog
 from .models import Project, ChannelStrip
 from .widgets.channel_box import ChannelBox
 
@@ -49,9 +50,10 @@ class MainWindow(Gtk.ApplicationWindow):
         hamburger.set_menu_model(self._menu)
         header.pack_start(hamburger)
 
-        add_btn = Gtk.Button.new_from_icon_name('list-add-symbolic')
-        add_btn.set_tooltip_text('Add source')
-        header.pack_end(add_btn)
+        self._add_btn = Gtk.Button.new_from_icon_name('list-add-symbolic')
+        self._add_btn.set_tooltip_text('Add source')
+        self._add_btn.connect('clicked', self._on_add_source)
+        header.pack_end(self._add_btn)
 
     def _build_layout(self):
         vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -99,6 +101,19 @@ class MainWindow(Gtk.ApplicationWindow):
             box.append(channel)
 
         self._scrolled.set_child(box)
+
+    def _on_add_source(self, button):
+        if self.project is None:
+            return
+        AddSourceDialog(self, on_added=self._on_source_added).present()
+
+    def _on_source_added(self, source: ChannelStrip):
+        self.project.sources.append(source)
+        self.project_dirty = True
+        app = self.get_application()
+        if app:
+            app.project_dirty = True
+        self._show_project_content()
 
     def set_project(self, project: Project, path: str | None = None):
         self.project = project
