@@ -71,9 +71,9 @@ podcast-recorder/
 
 - **HeaderBar** + **Hamburger Menu** (Gtk.MenuButton с PopoverMenu)
 - **Кнопки ActionBar:**
-  - «Record» — старт записи
-  - «Pause» — пауза
-  - «Merge / Export» — объединение WAV (активна после Stop)
+  - «Record» → «Stop» (toggle во время записи)
+  - «Pause» → «Resume» (toggle)
+  - «Export» — объединение WAV (активна после остановки записи)
 - **Вспомогательные кнопки:**
   - «+» — добавить источник (открывает AddSourceDialog)
   - Hamburger — меню проекта

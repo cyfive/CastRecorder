@@ -60,7 +60,7 @@ src/
 - **Merge:** audiomixer через GStreamer после остановки
 - **Проект:** YAML в каталоге пользователя, меню New/Open/Close/Save
 - **Индикаторы:** кастомный `Gtk.DrawingArea` с snapshot
-- **VolumeButton:** встроенный `Gtk.VolumeButton` GTK 4
+- **VolumeButton:** встроенный `Gtk.VolumeButton` GTK 4 (в стерео — span 2 строки в Grid)
 - **Hamburger:** `Gtk.MenuButton` + `Gtk.PopoverMenu`
 - **Источники:** `Gst.Device.create_element()` вместо `autoaudiosrc device=<string>`
 - **Мониторы:** мониторы выходов (loopback) — `.monitor` суффикс, `pulsesrc`/`pipewiresrc`
@@ -77,7 +77,7 @@ src/
 
 **Level preview:** `<source-element> ! level ! queue ! fakesink`
 **Record:** `<source-element> ! level ! tee ! queue ! fakesink` + `queue ! audioconvert ! audioresample ! wavenc ! filesink`
-**Merge:** `audiorate ! audiomixer ! wavenc ! filesink`
+**Merge:** `filesrc ! wavparse ! audioconvert ! audioresample ! queue ! audiomixer` (per source) → `audioconvert ! wavenc ! filesink`
 
 Источник создаётся через `device_monitor.create_source_element(device_id)`,
 который вызывает `Gst.Device.create_element()` — возвращает pulsesrc/alsasrc.
