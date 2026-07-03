@@ -75,13 +75,22 @@ src/
 
 ## Пайплайны GStreamer
 
-**Level preview:** `<source-element> ! level ! queue ! fakesink`
-**Record:** `<source-element> ! level ! tee ! queue ! fakesink` + `queue ! audioconvert ! audioresample ! wavenc ! filesink`
+**Единый pipeline (Phase 7b):** `<source-element> ! level ! tee ! queue ! fakesink` + `queue ! audioconvert ! audioresample ! wavenc ! filesink`
 **Merge:** `filesrc ! wavparse ! audioconvert ! audioresample ! queue ! audiomixer` (per source) → `audioconvert ! wavenc ! filesink`
 
 Источник создаётся через `device_monitor.create_source_element(device_id)`,
 который вызывает `Gst.Device.create_element()` — возвращает pulsesrc/alsasrc.
 Для мониторов (`.monitor` суффикс) — `pulsesrc`/`pipewiresrc` напрямую.
+
+## Record/Pause merge (Phase 7b)
+
+- **Пайплайн:** всегда `src ! level ! tee ! queue ! fakesink` + `queue ! audioconvert ! audioresample ! wavenc ! filesink`
+- **Файлы:** фиксированные `{safe_name}.wav` (без timestamp), создаются при открытии проекта
+- **Record/Pause:** единая кнопка, `PLAYING` → запись, `PAUSED` → пауза. Нет отдельной Stop.
+- **Close/EOS:** `finalize()` отправляет EOS всем pipelines → `wavenc` обновляет заголовки
+- **Cleanup (reopen/add source):** `cleanup()` → `set_state(NULL)` без EOS (мгновенный сброс)
+- **Export:** доступен когда pipelines НЕ в `PLAYING`
+- **`output_dir`:** проверяется в `_start_session()` при открытии проекта
 
 ## Порядок работ (фазы)
 

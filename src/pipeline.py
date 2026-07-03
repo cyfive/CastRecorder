@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-import time
 from pathlib import Path
 from typing import Callable
 
@@ -58,40 +57,9 @@ class _PerSourcePipeline:
         self._stopped_cb = stopped_cb
         self._error_cb = error_cb
         self.pipeline: Gst.Pipeline | None = None
-        self._recording = False
+        self._filesink: Gst.Element | None = None
 
-    def start_preview(self):
-        self._build_pipeline(record=False)
-        self._set_recording(False)
-        self.pipeline.set_state(Gst.State.PLAYING)
-
-    def start_recording(self, output_path: str):
-        self._build_pipeline(record=True)
-        self._set_recording(True, output_path)
-        self.pipeline.set_state(Gst.State.PLAYING)
-
-    def stop(self):
-        if self.pipeline is None:
-            return
-        if self._recording:
-            self.pipeline.send_event(Gst.Event.new_eos())
-        else:
-            self._set_null()
-
-    def _set_null(self):
-        if self.pipeline:
-            self.pipeline.set_state(Gst.State.NULL)
-            self.pipeline = None
-
-    def pause(self):
-        if self.pipeline:
-            self.pipeline.set_state(Gst.State.PAUSED)
-
-    def resume(self):
-        if self.pipeline:
-            self.pipeline.set_state(Gst.State.PLAYING)
-
-    def _build_pipeline(self, record: bool):
+    def build(self, output_path: str):
         self._set_null()
 
         pipeline = Gst.Pipeline.new(f'source-{self.index}')
@@ -103,59 +71,63 @@ class _PerSourcePipeline:
         level = Gst.ElementFactory.make('level')
         level.set_property('interval', 200000000)
 
-        if record:
-            tee = Gst.ElementFactory.make('tee')
+        tee = Gst.ElementFactory.make('tee')
 
-            q_preview = Gst.ElementFactory.make('queue')
-            sink_preview = Gst.ElementFactory.make('fakesink')
+        q_preview = Gst.ElementFactory.make('queue')
+        sink_preview = Gst.ElementFactory.make('fakesink')
 
-            q_record = Gst.ElementFactory.make('queue')
-            convert = Gst.ElementFactory.make('audioconvert')
-            resample = Gst.ElementFactory.make('audioresample')
-            wavenc = Gst.ElementFactory.make('wavenc')
-            sink_record = Gst.ElementFactory.make('filesink')
+        q_record = Gst.ElementFactory.make('queue')
+        convert = Gst.ElementFactory.make('audioconvert')
+        resample = Gst.ElementFactory.make('audioresample')
+        wavenc = Gst.ElementFactory.make('wavenc')
+        sink_record = Gst.ElementFactory.make('filesink')
+        sink_record.set_property('location', output_path)
 
-            elements = [src, level, tee, q_preview, sink_preview,
-                        q_record, convert, resample, wavenc, sink_record]
-            for el in elements:
-                pipeline.add(el)
-            src.link(level)
-            level.link(tee)
-            tee.link(q_preview)
-            q_preview.link(sink_preview)
-            tee.link(q_record)
-            q_record.link(convert)
-            convert.link(resample)
-            resample.link(wavenc)
-            wavenc.link(sink_record)
+        elements = [src, level, tee, q_preview, sink_preview,
+                    q_record, convert, resample, wavenc, sink_record]
+        for el in elements:
+            pipeline.add(el)
+        src.link(level)
+        level.link(tee)
+        tee.link(q_preview)
+        q_preview.link(sink_preview)
+        tee.link(q_record)
+        q_record.link(convert)
+        convert.link(resample)
+        resample.link(wavenc)
+        wavenc.link(sink_record)
 
-            self._filesink = sink_record
-        else:
-            queue = Gst.ElementFactory.make('queue')
-            sink = Gst.ElementFactory.make('fakesink')
-
-            for el in (src, level, queue, sink):
-                pipeline.add(el)
-            src.link(level)
-            level.link(queue)
-            queue.link(sink)
-
-            self._filesink = None
+        self._filesink = sink_record
 
         bus = pipeline.get_bus()
         bus.add_signal_watch()
         bus.connect('message::element', self._on_level_message)
         bus.connect('message::error', self._on_error_msg)
-
-        if record:
-            bus.connect('message::eos', self._on_eos)
+        bus.connect('message::eos', self._on_eos)
 
         self.pipeline = pipeline
 
-    def _set_recording(self, recording: bool, output_path: str | None = None):
-        self._recording = recording
-        if recording and self._filesink and output_path:
-            self._filesink.set_property('location', output_path)
+    def start(self):
+        if self.pipeline:
+            self.pipeline.set_state(Gst.State.PLAYING)
+
+    def pause(self):
+        if self.pipeline:
+            self.pipeline.set_state(Gst.State.PAUSED)
+
+    def resume(self):
+        self.start()
+
+    def finalize(self):
+        if self.pipeline and self._filesink:
+            self.pipeline.send_event(Gst.Event.new_eos())
+        else:
+            self._set_null()
+
+    def _set_null(self):
+        if self.pipeline:
+            self.pipeline.set_state(Gst.State.NULL)
+            self.pipeline = None
 
     def _on_level_message(self, bus, msg):
         s = msg.get_structure()
@@ -190,16 +162,27 @@ class RecordingSession:
     def __init__(self, sources: list[ChannelStrip], output_dir: str,
                  on_level: LevelCallback, on_stopped: StoppedCallback,
                  on_error: ErrorCallback | None = None):
-        self._sources = sources
         self._output_dir = output_dir
-        self._on_level = on_level
         self._on_stopped = on_stopped
-        self._on_error = on_error
         self._pipelines: list[_PerSourcePipeline] = []
         self._pending_stops = 0
         self._recording = False
-        self._paused = False
+        self._paused = True
         self._recorded_paths: list[str] = []
+
+        for i, src in enumerate(sources):
+            pp = _PerSourcePipeline(
+                index=i,
+                device_id=src.device_id,
+                device_is_stereo=src.is_stereo,
+                level_cb=on_level,
+                stopped_cb=self._on_pipeline_stopped,
+                error_cb=on_error,
+            )
+            out = self._output_path(src)
+            self._recorded_paths.append(out)
+            pp.build(out)
+            self._pipelines.append(pp)
 
     @property
     def recorded_files(self) -> list[str]:
@@ -213,58 +196,34 @@ class RecordingSession:
     def is_paused(self) -> bool:
         return self._paused
 
-    def start_previews(self):
-        self._recording = False
-        self._paused = False
-        self._pipelines = []
-        for i, src in enumerate(self._sources):
-            pp = _PerSourcePipeline(
-                index=i,
-                device_id=src.device_id,
-                device_is_stereo=src.is_stereo,
-                level_cb=self._on_level,
-                stopped_cb=self._on_pipeline_stopped,
-                error_cb=self._on_error,
-            )
-            pp.start_preview()
-            self._pipelines.append(pp)
-
     def start_recording(self):
-        self._stop_pipelines()
+        for p in self._pipelines:
+            p.start()
         self._recording = True
         self._paused = False
-        self._pipelines = []
-        self._recorded_paths.clear()
-        for i, src in enumerate(self._sources):
-            pp = _PerSourcePipeline(
-                index=i,
-                device_id=src.device_id,
-                device_is_stereo=src.is_stereo,
-                level_cb=self._on_level,
-                stopped_cb=self._on_pipeline_stopped,
-                error_cb=self._on_error,
-            )
-            out = self._output_path(src, i)
-            self._recorded_paths.append(out)
-            pp.start_recording(out)
-            self._pipelines.append(pp)
 
     def pause(self):
         for p in self._pipelines:
             p.pause()
+        self._recording = False
         self._paused = True
 
     def resume(self):
-        for p in self._pipelines:
-            p.resume()
-        self._paused = False
+        self.start_recording()
 
-    def stop(self):
+    def finalize(self):
         self._recording = False
         self._paused = False
         self._pending_stops = len(self._pipelines)
         for p in self._pipelines:
-            p.stop()
+            p.finalize()
+
+    def cleanup(self):
+        for p in self._pipelines:
+            p._set_null()
+        self._pipelines.clear()
+        self._recording = False
+        self._paused = False
 
     def _on_pipeline_stopped(self):
         self._pending_stops -= 1
@@ -273,20 +232,9 @@ class RecordingSession:
             if self._on_stopped:
                 self._on_stopped()
 
-    def _stop_pipelines(self):
-        for p in self._pipelines:
-            p._set_null()
-        self._pipelines.clear()
-
-    def cleanup(self):
-        self._stop_pipelines()
-        self._recording = False
-        self._paused = False
-
-    def _output_path(self, source: ChannelStrip, index: int) -> str:
-        ts = time.strftime('%Y%m%d_%H%M%S')
+    def _output_path(self, source: ChannelStrip) -> str:
         safe_name = source.name.replace(' ', '_').replace('/', '_')
-        return str(Path(self._output_dir) / f'{safe_name}_{ts}.wav')
+        return str(Path(self._output_dir) / f'{safe_name}.wav')
 
 
 class MergeSession:
