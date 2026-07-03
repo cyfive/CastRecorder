@@ -49,8 +49,9 @@ class SourceRow(Gtk.Box):
 
             self._vol_btn = Gtk.VolumeButton()
             self._vol_btn.set_value(source.volume)
+            self._vol_btn.set_valign(Gtk.Align.CENTER)
             self._vol_btn.connect('value-changed', self._on_volume_changed)
-            grid.attach(self._vol_btn, 2, 0, 1, 1)
+            grid.attach(self._vol_btn, 2, 0, 1, 2)
 
             r_label = Gtk.Label(label='R')
             r_label.set_width_chars(2)
