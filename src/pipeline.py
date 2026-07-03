@@ -22,7 +22,7 @@ from typing import Callable
 import gi
 gi.require_version('Gst', '1.0')
 
-from gi.repository import Gst
+from gi.repository import GLib, Gst
 
 from .device_monitor import create_source_element
 from .models import ChannelStrip
@@ -31,6 +31,11 @@ LevelCallback = Callable[[int, float, float | None], None]
 """source_index, left_level, right_level_or_None_for_mono"""
 
 StoppedCallback = Callable[[], None]
+
+ProgressCallback = Callable[[float], None]
+"""progress 0.0–1.0"""
+
+ErrorCallback = Callable[[str], None]
 
 
 def _db_to_level(db: float) -> float:
@@ -182,6 +187,11 @@ class RecordingSession:
         self._pending_stops = 0
         self._recording = False
         self._paused = False
+        self._recorded_paths: list[str] = []
+
+    @property
+    def recorded_files(self) -> list[str]:
+        return list(self._recorded_paths)
 
     @property
     def is_recording(self) -> bool:
@@ -211,6 +221,7 @@ class RecordingSession:
         self._recording = True
         self._paused = False
         self._pipelines = []
+        self._recorded_paths.clear()
         for i, src in enumerate(self._sources):
             pp = _PerSourcePipeline(
                 index=i,
@@ -220,6 +231,7 @@ class RecordingSession:
                 stopped_cb=self._on_pipeline_stopped,
             )
             out = self._output_path(src, i)
+            self._recorded_paths.append(out)
             pp.start_recording(out)
             self._pipelines.append(pp)
 
@@ -261,3 +273,107 @@ class RecordingSession:
         ts = time.strftime('%Y%m%d_%H%M%S')
         safe_name = source.name.replace(' ', '_').replace('/', '_')
         return str(Path(self._output_dir) / f'{safe_name}_{ts}.wav')
+
+
+class MergeSession:
+    def __init__(self, source_paths: list[str], output_path: str,
+                 on_progress: ProgressCallback | None = None,
+                 on_finished: Callable[[], None] | None = None,
+                 on_error: ErrorCallback | None = None):
+        self._source_paths = source_paths
+        self._output_path = output_path
+        self._on_progress = on_progress
+        self._on_finished = on_finished
+        self._on_error = on_error
+        self._pipeline: Gst.Pipeline | None = None
+        self._cancelled = False
+
+    def start(self):
+        self._build_pipeline()
+        self._pipeline.set_state(Gst.State.PLAYING)
+
+    def cancel(self):
+        self._cancelled = True
+        self._cleanup()
+        if self._on_finished:
+            self._on_finished()
+
+    def _build_pipeline(self):
+        pipeline = Gst.Pipeline.new('merge')
+
+        mixer = Gst.ElementFactory.make('audiomixer')
+        pipeline.add(mixer)
+
+        for path in self._source_paths:
+            src = Gst.ElementFactory.make('filesrc')
+            src.set_property('location', path)
+            wavparse = Gst.ElementFactory.make('wavparse')
+            convert = Gst.ElementFactory.make('audioconvert')
+            resample = Gst.ElementFactory.make('audioresample')
+            queue = Gst.ElementFactory.make('queue')
+
+            for el in (src, wavparse, convert, resample, queue):
+                pipeline.add(el)
+
+            src.link(wavparse)
+            wavparse.link(convert)
+            convert.link(resample)
+            resample.link(queue)
+            queue.link(mixer)
+
+        out_convert = Gst.ElementFactory.make('audioconvert')
+        wavenc = Gst.ElementFactory.make('wavenc')
+        sink = Gst.ElementFactory.make('filesink')
+        sink.set_property('location', self._output_path)
+
+        for el in (out_convert, wavenc, sink):
+            pipeline.add(el)
+
+        mixer.link(out_convert)
+        out_convert.link(wavenc)
+        wavenc.link(sink)
+
+        bus = pipeline.get_bus()
+        bus.add_signal_watch()
+        bus.connect('message::eos', self._on_eos)
+        bus.connect('message::error', self._on_error_msg)
+
+        self._progress_id = GLib.timeout_add(200, self._update_progress)
+        self._pipeline = pipeline
+
+    def _update_progress(self) -> bool:
+        if self._cancelled or self._pipeline is None:
+            return False
+        try:
+            ok, pos = self._pipeline.query_position(Gst.Format.TIME)
+            _, dur = self._pipeline.query_duration(Gst.Format.TIME)
+            if ok and dur > 0:
+                pct = min(pos / dur, 1.0)
+                if self._on_progress:
+                    self._on_progress(pct)
+        except Exception:
+            pass
+        return not self._cancelled
+
+    def _on_eos(self, bus, msg):
+        self._cleanup()
+        if self._on_progress:
+            self._on_progress(1.0)
+        if self._on_finished:
+            self._on_finished()
+
+    def _on_error_msg(self, bus, msg):
+        err, debug = msg.parse_error()
+        self._cleanup()
+        if self._on_error:
+            self._on_error(str(err))
+        if self._on_finished:
+            self._on_finished()
+
+    def _cleanup(self):
+        if self._progress_id:
+            GLib.source_remove(self._progress_id)
+            self._progress_id = None
+        if self._pipeline:
+            self._pipeline.set_state(Gst.State.NULL)
+            self._pipeline = None

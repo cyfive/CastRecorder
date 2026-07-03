@@ -19,6 +19,7 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gio, GLib, Gtk
 
 from .dialogs.add_source_dialog import AddSourceDialog
+from .dialogs.export_dialog import ExportDialog
 from .models import Project, ChannelStrip
 from .pipeline import RecordingSession
 from .widgets.channel_box import ChannelBox
@@ -34,6 +35,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         self._session: RecordingSession | None = None
         self._channels: list[ChannelBox] = []
+        self._recorded_files: list[str] = []
 
         self.set_title('Podcast Recorder')
         self.set_default_size(800, 600)
@@ -95,8 +97,14 @@ class MainWindow(Gtk.ApplicationWindow):
         self._pause_btn.set_sensitive(False)
         self._pause_btn.connect('clicked', self._on_pause)
 
+        self._export_btn = Gtk.Button(label='Export')
+        self._export_btn.set_icon_name('document-save-symbolic')
+        self._export_btn.set_sensitive(False)
+        self._export_btn.connect('clicked', self._on_export)
+
         self._actionbar.pack_start(self._record_btn)
         self._actionbar.pack_start(self._pause_btn)
+        self._actionbar.pack_end(self._export_btn)
 
     def _show_empty_state(self):
         self._stop_session()
@@ -159,6 +167,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self._session.stop()
         else:
             self._session.cleanup() if self._session else None
+            self._recorded_files = []
             self._session = RecordingSession(
                 sources=self.project.sources,
                 output_dir=self.project.output_dir,
@@ -181,8 +190,21 @@ class MainWindow(Gtk.ApplicationWindow):
             self._pause_btn.set_icon_name('media-playback-start-symbolic')
 
     def _on_session_stopped(self):
+        if self._session:
+            self._recorded_files = self._session.recorded_files
         self._session = None
+        self._update_action_buttons()
         self._start_previews()
+
+    def _on_export(self, button):
+        if not self.project or not self._recorded_files:
+            return
+        ExportDialog(
+            parent=self,
+            source_paths=self._recorded_files,
+            project_name=self.project.name,
+            output_dir=self.project.output_dir,
+        ).present()
 
     def _update_action_buttons(self):
         is_recording = self._session is not None and self._session.is_recording
@@ -204,6 +226,9 @@ class MainWindow(Gtk.ApplicationWindow):
             self._pause_btn.set_sensitive(False)
 
         self._add_btn.set_sensitive(not is_recording)
+
+        has_recorded = len(self._recorded_files) > 0
+        self._export_btn.set_sensitive(has_recorded and not is_recording)
 
     def _on_add_source(self, button):
         if self.project is None:

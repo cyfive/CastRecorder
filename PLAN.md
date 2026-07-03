@@ -154,9 +154,13 @@ t. ! queue ! audioconvert ! audioresample ! wavenc ! filesink location=<path>
 ### Merge (после Stop)
 
 ```
-audiorate ! audiomixer name=mix layout=0
-  ! wavenc ! filesink location=merged.wav
+filesrc ! wavparse ! audioconvert ! audioresample ! queue ! audiomixer
+filesrc ! wavparse ! audioconvert ! audioresample ! queue ! audiomixer
+...
+audiomixer ! audioconvert ! wavenc ! filesink location=merged.wav
 ```
+
+Прогресс через `GLib.timeout_add` (query_position / query_duration).
 
 ---
 
@@ -221,10 +225,13 @@ audiorate ! audiomixer name=mix layout=0
 - **Создано:** `src/pipeline.py`
 - **Изменено:** `src/device_monitor.py` (create_source_element), `src/dialogs/add_source_dialog.py`, `src/window.py`
 
-### Фаза 6 — Export / Merge
-- ExportDialog с выбором имени
-- Audiomixer merger pipeline
-- Прогресс-бар при мерже
+### Фаза 6 — Export / Merge ✅
+- `MergeSession` (pipeline.py): audiomixer pipeline, filesrc ! wavparse per source
+- `ExportDialog` (export_dialog.py): modal окно с выбором имени, прогресс-бар, Cancel/Export
+- Кнопка Export в ActionBar (активна после остановки записи)
+- `RecordingSession.recorded_files` — отслеживание записанных WAV
+- **Создано:** `src/dialogs/export_dialog.py`
+- **Изменено:** `src/pipeline.py`, `src/window.py`
 
 ### Фаза 7 — Полировка
 - CSS-стилизация
