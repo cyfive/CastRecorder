@@ -28,6 +28,7 @@ class DeviceInfo:
     name: str
     device_id: str
     is_stereo: bool
+    is_monitor: bool = False
 
 
 def _ensure_gst():
@@ -35,11 +36,11 @@ def _ensure_gst():
         Gst.init(None)
 
 
-def _iter_devices():
-    """Yield (Gst.Device, props, caps) for each Audio/Source device."""
+def _iter_devices(filter_name: str = 'Audio/Source'):
+    """Yield (Gst.Device, props, caps) for each device matching filter."""
     _ensure_gst()
     monitor = Gst.DeviceMonitor()
-    monitor.add_filter('Audio/Source')
+    monitor.add_filter(filter_name)
     monitor.start()
     try:
         for dev in monitor.get_devices():
@@ -48,39 +49,54 @@ def _iter_devices():
         monitor.stop()
 
 
+def _device_id(props) -> str:
+    for key in ('node.name', 'alsa.device', 'object.path'):
+        try:
+            v = props.get_value(key)
+            if isinstance(v, str):
+                return v
+        except Exception:
+            continue
+    return ''
+
+
+def _get_channel_count(caps) -> int:
+    if caps is None:
+        return 2
+    s = caps.get_structure(0)
+    if s is None:
+        return 2
+    ch = s.get_value('channels')
+    return ch if isinstance(ch, int) and ch >= 1 else 2
+
+
 def get_audio_sources() -> list[DeviceInfo]:
     devices: list[DeviceInfo] = []
-    for dev, props, caps in _iter_devices():
-        if caps is None:
+
+    for dev, props, caps in _iter_devices('Audio/Source'):
+        did = _device_id(props)
+        if not did:
             continue
 
-        caps_struct = caps.get_structure(0)
-        if caps_struct is None:
-            continue
-
-        channels = caps_struct.get_value('channels')
-        if not isinstance(channels, int) or channels < 1:
-            continue
-
-        device_id = ''
-        for key in ('node.name', 'alsa.device', 'object.path'):
-            try:
-                v = props.get_value(key)
-                if isinstance(v, str):
-                    device_id = v
-                    break
-            except Exception:
-                continue
-
-        if not device_id:
-            continue
-
-        name = dev.get_display_name()
-
+        ch = _get_channel_count(caps)
         devices.append(DeviceInfo(
-            name=name,
-            device_id=device_id,
-            is_stereo=channels >= 2,
+            name=dev.get_display_name(),
+            device_id=did,
+            is_stereo=ch >= 2,
+        ))
+
+    for dev, props, caps in _iter_devices('Audio/Sink'):
+        did = _device_id(props)
+        if not did:
+            continue
+
+        monitor_id = f'{did}.monitor'
+        ch = _get_channel_count(caps)
+        devices.append(DeviceInfo(
+            name=f'Monitor of {dev.get_display_name()}',
+            device_id=monitor_id,
+            is_stereo=ch >= 2,
+            is_monitor=True,
         ))
 
     return devices
@@ -89,16 +105,27 @@ def get_audio_sources() -> list[DeviceInfo]:
 def create_source_element(device_id: str) -> Gst.Element | None:
     """Create a GStreamer source element for the device matching device_id.
 
-    Uses Gst.Device.create_element() to get a properly configured source.
-    Falls back to autoaudiosrc if no matching device is found.
+    Uses Gst.Device.create_element() for regular sources.
+    Falls back to pulsesrc/pipewiresrc for monitor sources.
     """
-    for dev, props, _ in _iter_devices():
+    for dev, props, _ in _iter_devices('Audio/Source'):
         try:
             v = props.get_value('node.name')
             if isinstance(v, str) and v == device_id:
                 return dev.create_element()
         except Exception:
             continue
+
+    if device_id.endswith('.monitor'):
+        for factory_name in ('pulsesrc', 'pipewiresrc'):
+            el = Gst.ElementFactory.make(factory_name)
+            if el is None:
+                continue
+            try:
+                el.set_property('device', device_id)
+                return el
+            except TypeError:
+                continue
 
     el = Gst.ElementFactory.make('autoaudiosrc')
     if el is None:

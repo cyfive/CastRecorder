@@ -117,8 +117,11 @@ class AddSourceDialog(Gtk.Window):
         self._devices = get_audio_sources()
         model = Gtk.StringList()
         for d in self._devices:
-            suffix = ' (Stereo)' if d.is_stereo else ' (Mono)'
-            model.append(f'{d.name}{suffix}')
+            tags = []
+            if d.is_monitor:
+                tags.append('Monitor')
+            tags.append('Stereo' if d.is_stereo else 'Mono')
+            model.append(f'{d.name} ({", ".join(tags)})')
         self._dropdown.set_model(model)
 
         if len(self._devices) > 0:
