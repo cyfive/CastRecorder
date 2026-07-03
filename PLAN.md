@@ -249,3 +249,11 @@ audiomixer ! audioconvert ! wavenc ! filesink location=merged.wav
 - Перестроение списка каналов через `_show_project_content()`
 - Запрет удаления во время записи (is_recording)
 - **Изменено:** `src/widgets/source_row.py`, `src/widgets/channel_box.py`, `src/window.py`, `PLAN.md`
+
+### Фаза 9 — Settings проекта
+- Пункт «_Settings» в меню (активен когда проект открыт)
+- `SettingsDialog` — модальное окно: name + output_dir (с Browse)
+- `app.settings` action, акселератор `<Control>comma`
+- Сохранение: обновление `project.name`, `project.output_dir`, `set_project_dirty`
+- **Создано:** `src/dialogs/settings_dialog.py`
+- **Изменено:** `src/window.py`, `src/main.py`, `PLAN.md`
