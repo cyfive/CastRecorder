@@ -41,6 +41,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._channels: list[ChannelBox] = []
         self._recorded_files: list[str] = []
         self._device_check_id: int | None = None
+        self._close_after_stop = False
 
         self.set_title('Podcast Recorder')
         self.set_default_size(800, 600)
@@ -50,6 +51,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self._build_layout()
         self._build_shortcuts()
         self._show_empty_state()
+
+        self.connect('close-request', self._on_close_request)
 
     def _build_menu(self):
         menu = Gio.Menu()
@@ -192,7 +195,7 @@ class MainWindow(Gtk.ApplicationWindow):
     def _stop_session(self):
         self._stop_device_poll()
         if self._session:
-            self._session.cleanup()
+            self._session.halt()
             self._session = None
         self._update_action_buttons()
 
@@ -224,34 +227,53 @@ class MainWindow(Gtk.ApplicationWindow):
         if index < len(self._channels):
             GLib.idle_add(self._channels[index].set_levels, left, right)
 
+    def is_recording(self) -> bool:
+        """True while a recording is active or being stopped."""
+        session = self._session
+        return session is not None and (session.is_recording or session.is_stopping)
+
     def _on_record(self, button):
         if not self.project or not self.project.sources:
             return
-        if self._session and self._session.is_recording:
-            self._session.stop()
+        session = self._session
+        if session is not None:
+            if session.is_stopping:
+                # EOS is in flight — ignore clicks until the session finishes.
+                return
+            if session.is_recording:
+                session.stop()
+                self._update_action_buttons()
+                return
+        self._check_output_dir()
+        if session is not None:
+            session.halt()  # tear down preview pipelines
+            self._session = None
+        self._recorded_files = []
+        session = RecordingSession(
+            sources=self.project.sources,
+            output_dir=self.project.output_dir,
+            on_level=self._on_level,
+            on_stopped=self._on_session_stopped,
+            on_error=self._on_pipeline_error,
+        )
+        self._session = session
+        if session.start_recording():
+            self._update_action_buttons()
         else:
-            self._session.cleanup() if self._session else None
-            self._check_output_dir()
-            self._recorded_files = []
-            self._session = RecordingSession(
-                sources=self.project.sources,
-                output_dir=self.project.output_dir,
-                on_level=self._on_level,
-                on_stopped=self._on_session_stopped,
-                on_error=self._on_pipeline_error,
-            )
-            self._session.start_recording()
+            # Every source failed; the errors have been reported already.
+            self._session = None
             self._update_action_buttons()
 
     def _on_pause(self, button):
-        if not self._session:
+        session = self._session
+        if session is None or not session.is_recording:
             return
-        if self._session.is_paused:
-            self._session.resume()
+        if session.is_paused:
+            session.resume()
             self._pause_btn.set_label('Pause')
             self._pause_btn.set_icon_name('media-playback-pause-symbolic')
         else:
-            self._session.pause()
+            session.pause()
             self._pause_btn.set_label('Resume')
             self._pause_btn.set_icon_name('media-playback-start-symbolic')
 
@@ -260,7 +282,11 @@ class MainWindow(Gtk.ApplicationWindow):
             self._recorded_files = self._session.recorded_files
         self._session = None
         self._update_action_buttons()
-        self._start_previews()
+        if self._close_after_stop:
+            self._close_after_stop = False
+            self._proceed_close()
+        else:
+            self._start_previews()
 
     def _on_export(self, button):
         if not self.project or not self._recorded_files:
@@ -294,40 +320,118 @@ class MainWindow(Gtk.ApplicationWindow):
         dialog.choose(self, None, None, None)
 
     def _update_action_buttons(self):
-        is_recording = self._session is not None and self._session.is_recording
+        session = self._session
+        is_recording = session is not None and session.is_recording
+        is_stopping = session is not None and session.is_stopping
         has_sources = self.project is not None and len(self.project.sources) > 0
 
-        if is_recording:
+        if is_recording or is_stopping:
             self._record_btn.set_label('Stop')
             self._record_btn.set_icon_name('media-playback-stop-symbolic')
             self._record_btn.remove_css_class('suggested-action')
             self._record_btn.add_css_class('destructive-action')
-            self._pause_btn.set_sensitive(True)
+            # Insensitive while stopping: a second click would tear down the
+            # pipelines before wavenc has finalized the WAV headers.
+            self._record_btn.set_sensitive(not is_stopping)
+            self._pause_btn.set_sensitive(is_recording)
         else:
             self._record_btn.set_label('Record')
             self._record_btn.set_icon_name('media-record-symbolic')
             self._record_btn.remove_css_class('destructive-action')
             self._record_btn.add_css_class('suggested-action')
+            self._record_btn.set_sensitive(has_sources)
             self._pause_btn.set_label('Pause')
             self._pause_btn.set_icon_name('media-playback-pause-symbolic')
             self._pause_btn.set_sensitive(False)
 
-        self._add_btn.set_sensitive(not is_recording)
+        self._add_btn.set_sensitive(
+            self.project is not None and not is_recording and not is_stopping
+        )
 
         has_recorded = len(self._recorded_files) > 0
-        self._export_btn.set_sensitive(has_recorded and not is_recording)
+        self._export_btn.set_sensitive(
+            has_recorded and not is_recording and not is_stopping
+        )
+
+    # --- window close flow ---
+
+    def _on_close_request(self, window) -> bool:
+        session = self._session
+        if session is not None and (session.is_recording or session.is_stopping):
+            if session.is_recording:
+                dialog = Gtk.AlertDialog(
+                    message='Stop recording and close?',
+                    detail='A recording is in progress. It will be '
+                           'finalized and saved.',
+                )
+                dialog.set_buttons(['Cancel', 'Stop and Close'])
+                dialog.set_cancel_button(0)
+                dialog.set_default_button(1)
+                dialog.choose(self, None, self._on_stop_close_confirm, None)
+            else:
+                # Already stopping: close as soon as the session finishes.
+                self._close_after_stop = True
+            return True  # keep the window open until the stop completes
+
+        self._proceed_close()
+        return True
+
+    def _on_stop_close_confirm(self, dialog, result, user_data):
+        try:
+            btn = dialog.choose_finish(result)
+        except GLib.Error:
+            return
+        if btn != 1:
+            return  # cancelled: the window stays open
+        self._close_after_stop = True
+        if self._session and self._session.is_recording:
+            self._session.stop()
+            self._update_action_buttons()
+
+    def _proceed_close(self):
+        app = self.get_application()
+        if self.project_dirty and app is not None:
+            dialog = Gtk.AlertDialog(
+                message='Save changes before closing?',
+                detail='The project has unsaved changes.',
+            )
+            dialog.set_buttons(['Cancel', 'Discard', 'Save'])
+            dialog.set_cancel_button(0)
+            dialog.set_default_button(2)
+            dialog.choose(self, None, self._on_close_dirty_confirm, None)
+        else:
+            self._finish_close()
+
+    def _on_close_dirty_confirm(self, dialog, result, user_data):
+        try:
+            btn = dialog.choose_finish(result)
+        except GLib.Error:
+            return
+        app = self.get_application()
+        if btn == 2 and app is not None:  # Save
+            app.save_project(on_done=self._finish_close)
+        elif btn == 1:  # Discard
+            self._finish_close()
+        # Cancel: the window stays open
+
+    def _finish_close(self):
+        self._stop_session()
+        self.destroy()
 
     def _on_settings(self):
         if self.project is None:
             return
         SettingsDialog(self, project=self.project, on_saved=self._on_settings_saved).present()
 
-    def _on_settings_saved(self):
+    def _mark_dirty(self):
         self.project_dirty = True
         app = self.get_application()
         if app:
             app.project_dirty = True
         self._update_title()
+
+    def _on_settings_saved(self):
+        self._mark_dirty()
 
     def _on_add_source(self, button):
         if self.project is None:
@@ -336,14 +440,11 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _on_source_added(self, source: ChannelStrip):
         self.project.sources.append(source)
-        self.project_dirty = True
-        app = self.get_application()
-        if app:
-            app.project_dirty = True
+        self._mark_dirty()
         self._show_project_content()
 
     def _on_delete_source(self, source: ChannelStrip):
-        if self._session and self._session.is_recording:
+        if self.is_recording():
             dialog = Gtk.AlertDialog(
                 message='Cannot remove source',
                 detail='Stop recording before removing a source.',
@@ -370,10 +471,7 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         if source in self.project.sources:
             self.project.sources.remove(source)
-        self.project_dirty = True
-        app = self.get_application()
-        if app:
-            app.project_dirty = True
+        self._mark_dirty()
         self._show_project_content()
 
     def set_project(self, project: Project, path: str | None = None):
@@ -393,6 +491,9 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _update_title(self):
         if self.project and self.project.name:
-            self.set_title(f'{self.project.name} — Podcast Recorder')
+            title = f'{self.project.name} — Podcast Recorder'
         else:
-            self.set_title('Podcast Recorder')
+            title = 'Podcast Recorder'
+        if self.project_dirty:
+            title = f'* {title}'
+        self.set_title(title)

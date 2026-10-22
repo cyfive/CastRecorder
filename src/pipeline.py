@@ -61,6 +61,12 @@ class _PerSourcePipeline:
         self._recording = False
         self._record_queue_pad: Gst.Pad | None = None
         self._block_probe_id: int | None = None
+        self._stop_done = False
+
+    @property
+    def is_finished(self) -> bool:
+        """True once the pipeline has completed (EOS or error) or was halted."""
+        return self._stop_done
 
     def start_preview(self):
         self._build_pipeline(record=False)
@@ -73,12 +79,30 @@ class _PerSourcePipeline:
         self.pipeline.set_state(Gst.State.PLAYING)
 
     def stop(self):
-        if self.pipeline is None:
+        """Stop gracefully: recording pipelines finish via EOS so wavenc
+        finalizes the WAV header; preview pipelines are torn down at once."""
+        if self._stop_done:
             return
-        if self._recording:
+        if self._recording and self.pipeline is not None:
+            # Remove the pause probe first so EOS reaches filesink even
+            # while the recording is paused.
+            self._remove_block_probe()
             self.pipeline.send_event(Gst.Event.new_eos())
         else:
-            self._set_null()
+            self._finish()
+
+    def halt(self):
+        """Tear down immediately, without EOS (preview cleanup, app quit)."""
+        self._finish()
+
+    def _finish(self):
+        """Complete this pipeline exactly once and notify the session."""
+        if self._stop_done:
+            return
+        self._stop_done = True
+        self._set_null()
+        if self._stopped_cb:
+            self._stopped_cb()
 
     def _set_null(self):
         self._remove_block_probe()
@@ -87,7 +111,7 @@ class _PerSourcePipeline:
             self.pipeline = None
 
     def pause(self):
-        if not self.pipeline or not self._recording:
+        if not self.pipeline or not self._recording or self._stop_done:
             return
         if self._record_queue_pad and self._block_probe_id is None:
             self._block_probe_id = self._record_queue_pad.add_probe(
@@ -194,18 +218,24 @@ class _PerSourcePipeline:
             self._level_cb(self.index, left, right)
 
     def _on_eos(self, bus, msg):
-        self._set_null()
-        if self._stopped_cb:
-            self._stopped_cb()
+        self._finish()
 
     def _on_error_msg(self, bus, msg):
-        err, debug = msg.parse_error()
-        self._set_null()
+        err, _debug = msg.parse_error()
         if self._error_cb:
             self._error_cb(f'{err}')
+        self._finish()
 
 
 class RecordingSession:
+    """Per-source pipelines for one window state (preview or recording).
+
+    States:
+      'idle'      — previews running (or nothing)
+      'recording' — record pipelines running
+      'stopping'  — EOS sent, waiting for every live pipeline to finish
+    """
+
     def __init__(self, sources: list[ChannelStrip], output_dir: str,
                  on_level: LevelCallback, on_stopped: StoppedCallback,
                  on_error: ErrorCallback | None = None):
@@ -216,9 +246,13 @@ class RecordingSession:
         self._on_error = on_error
         self._pipelines: list[_PerSourcePipeline] = []
         self._pending_stops = 0
-        self._recording = False
+        self._state = 'idle'
         self._paused = False
         self._recorded_paths: list[str] = []
+
+    @property
+    def state(self) -> str:
+        return self._state
 
     @property
     def recorded_files(self) -> list[str]:
@@ -226,14 +260,18 @@ class RecordingSession:
 
     @property
     def is_recording(self) -> bool:
-        return self._recording
+        return self._state == 'recording'
+
+    @property
+    def is_stopping(self) -> bool:
+        return self._state == 'stopping'
 
     @property
     def is_paused(self) -> bool:
         return self._paused
 
     def start_previews(self):
-        self._recording = False
+        self._state = 'idle'
         self._paused = False
         self._pipelines = []
         for i, src in enumerate(self._sources):
@@ -249,15 +287,17 @@ class RecordingSession:
                 pp.start_preview()
                 self._pipelines.append(pp)
             except RuntimeError:
-                if self._on_error:
-                    self._on_error(f'Source "{src.name}": device not available')
+                # Unavailable sources are skipped silently: the window dims
+                # their rows via the device availability poll.
+                pass
 
-    def start_recording(self):
+    def start_recording(self) -> bool:
+        """Start record pipelines. Returns False (and rolls back to idle)
+        when no source could be started at all."""
         self._stop_pipelines()
-        self._recording = True
         self._paused = False
-        self._pipelines = []
         self._recorded_paths.clear()
+        self._state = 'recording'
         for i, src in enumerate(self._sources):
             pp = _PerSourcePipeline(
                 index=i,
@@ -275,40 +315,63 @@ class RecordingSession:
             except RuntimeError:
                 if self._on_error:
                     self._on_error(f'Source "{src.name}": device not available')
+        if not self._pipelines:
+            self._state = 'idle'
+            return False
+        return True
 
     def pause(self):
+        if self._state != 'recording':
+            return
         for p in self._pipelines:
             p.pause()
         self._paused = True
 
     def resume(self):
+        if not self._paused:
+            return
         for p in self._pipelines:
             p.resume()
         self._paused = False
 
     def stop(self):
-        self._recording = False
+        """Stop recording gracefully: send EOS to every live pipeline so the
+        WAV headers are finalized, then report on_stopped exactly once."""
+        if self._state != 'recording':
+            return
+        self._state = 'stopping'
         self._paused = False
-        self._pending_stops = len(self._pipelines)
-        for p in self._pipelines:
+        alive = [p for p in self._pipelines if not p.is_finished]
+        self._pending_stops = len(alive)
+        if self._pending_stops == 0:
+            self._finish_stop()
+            return
+        for p in alive:
             p.stop()
 
+    def halt(self):
+        """Tear down all pipelines immediately (no EOS, no stop callbacks)."""
+        self._stop_pipelines()
+        self._state = 'idle'
+        self._paused = False
+
     def _on_pipeline_stopped(self):
+        if self._state != 'stopping':
+            return
         self._pending_stops -= 1
         if self._pending_stops <= 0:
-            self._pipelines.clear()
-            if self._on_stopped:
-                self._on_stopped()
+            self._finish_stop()
+
+    def _finish_stop(self):
+        self._state = 'idle'
+        self._pipelines.clear()
+        if self._on_stopped:
+            self._on_stopped()
 
     def _stop_pipelines(self):
         for p in self._pipelines:
-            p._set_null()
+            p.halt()
         self._pipelines.clear()
-
-    def cleanup(self):
-        self._stop_pipelines()
-        self._recording = False
-        self._paused = False
 
     def _output_path(self, source: ChannelStrip, index: int) -> str:
         ts = time.strftime('%Y%m%d_%H%M%S')

@@ -275,3 +275,31 @@ audiomixer ! audioconvert ! wavenc ! filesink location=merged.wav
 - Убрана цветовая индикация (зелёный→жёлтый→красный)
 - `set_level(value)` вызывает `set_fraction(value)` — API не изменился
 - **Изменено:** `src/widgets/level_indicator.py`, `PLAN.md`
+
+### Фаза 11 — Lifecycle записи ✅
+Устранение порчи WAV и «залипания» сессии:
+
+- `RecordingSession` — машина состояний `idle | recording | stopping`
+  - `stop()` идемпотентен, вызывается только из `recording`
+  - считаются только «живые» pipeline (`is_finished`); пустой список → `on_stopped` сразу
+  - `_PerSourcePipeline._finish()` — завершение ровно один раз (EOS **или** ошибка)
+  - `_on_error_msg` тоже завершает pipeline → смерть источника mid-recording не блокирует остановку сессии
+  - `start_recording()` → `bool`; полный отказ устройств → откат в `idle`
+  - `halt()` (публичный) вместо приватного `_set_null()` снаружи
+- Окно:
+  - во время `stopping` клики Record игнорируются, кнопка Stop неактивна —
+    двойной клик больше не рвёт запись до финализации WAV-заголовков
+  - `close-request`: при записи — подтверждение «Stop and Close» с graceful stop;
+    при `stopping` — закрытие откладывается до завершения; при dirty — Save/Discard/Cancel
+  - `_finish_close()` → `destroy()`; Escape/Ctrl+Q идут через этот же flow
+  - title показывает `*` при несохранённых изменениях; `_mark_dirty()` — единая точка
+  - `is_recording()` учитывает `stopping` (запрет удаления источника/закрытия проекта)
+- Приложение:
+  - `app.quit` заменён собственным action → `win.close()` (graceful), а не жёсткий выход
+  - `save_project(on_done=...)` — `_clear_project`/закрытие окна выполняются только
+    после реального сохранения (раньше Close Project + Save мог молча потерять изменения)
+  - `_do_save` обрабатывает `OSError` с диалогом ошибки
+  - `do_shutdown` останавливает сессию принудительно (страховка)
+- Preview-сессии: недоступные источники пропускаются молча (затемнение через poll),
+  диалоги ошибок — только для записи
+- **Изменено:** `src/pipeline.py`, `src/window.py`, `src/main.py`, `PLAN.md`
