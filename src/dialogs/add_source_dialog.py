@@ -21,33 +21,32 @@ from gi.repository import GLib, Gst, Gtk
 
 from ..device_monitor import DeviceInfo, create_source_element, get_audio_sources
 from ..models import ChannelStrip
+from ..pipeline import db_to_level
 from ..widgets.level_indicator import LevelIndicator
 
 
-def _db_to_level(db: float) -> float:
-    if db < -60:
-        return 0.0
-    if db > 0:
-        return 1.0
-    return (db + 60) / 60
-
-
 class AddSourceDialog(Gtk.Window):
-    def __init__(self, parent, on_added=None):
+    def __init__(self, parent, on_added=None, existing_device_ids=None):
         super().__init__(
             transient_for=parent,
             modal=True,
             title='Add source',
             default_width=450,
-            default_height=250,
+            default_height=300,
             resizable=False,
         )
         self._on_added = on_added
+        self._existing_ids = set(existing_device_ids or ())
         self._devices: list[DeviceInfo] = []
         self._pipeline: Gst.Pipeline | None = None
+        self._current_idx: int | None = None
+        self._last_autofill = ''
 
         self._build_ui()
-        self._load_devices()
+
+        # Enumerate devices after the dialog is mapped: construction never
+        # blocks the main loop before the window becomes visible.
+        GLib.idle_add(self._load_devices)
 
         self.connect('close-request', self._on_close)
 
@@ -66,6 +65,21 @@ class AddSourceDialog(Gtk.Window):
         self._dropdown = Gtk.DropDown()
         self._dropdown.connect('notify::selected', self._on_device_selected)
         vbox.append(self._dropdown)
+
+        self._status_label = Gtk.Label(label='')
+        self._status_label.set_halign(Gtk.Align.START)
+        self._status_label.set_opacity(0.7)
+        self._status_label.set_visible(False)
+        vbox.append(self._status_label)
+
+        name_label = Gtk.Label(label='Source name')
+        name_label.set_halign(Gtk.Align.START)
+        name_label.set_margin_top(6)
+        vbox.append(name_label)
+
+        self._name_entry = Gtk.Entry()
+        self._name_entry.set_placeholder_text('Defaults to the device name')
+        vbox.append(self._name_entry)
 
         self._preview_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         self._preview_box.set_margin_top(12)
@@ -110,6 +124,13 @@ class AddSourceDialog(Gtk.Window):
 
         vbox.append(btn_box)
 
+    def _set_status(self, text: str | None):
+        if text:
+            self._status_label.set_text(text)
+            self._status_label.set_visible(True)
+        else:
+            self._status_label.set_visible(False)
+
     def _load_devices(self):
         self._devices = get_audio_sources()
         model = Gtk.StringList()
@@ -121,8 +142,14 @@ class AddSourceDialog(Gtk.Window):
             model.append(f'{d.name} ({", ".join(tags)})')
         self._dropdown.set_model(model)
 
-        if len(self._devices) > 0:
+        if self._devices:
             self._dropdown.set_selected(0)
+            if self._current_idx is None:
+                # The notify::selected signal does not fire when the
+                # default selection (0) is set with a fresh model.
+                self._select_device(0)
+        else:
+            self._set_status('No audio devices found')
 
     def _on_device_selected(self, dropdown, param):
         idx = dropdown.get_selected()
@@ -131,11 +158,31 @@ class AddSourceDialog(Gtk.Window):
             self._preview_box.set_visible(False)
             self._stop_preview()
             return
+        self._select_device(idx)
 
+    def _select_device(self, idx: int):
+        if idx == self._current_idx and self._pipeline is not None:
+            return  # already showing this device
+
+        self._current_idx = idx
         device = self._devices[idx]
         self._setup_preview_ui(device)
+        self._autofill_name(device)
         self._start_preview(device)
-        self._add_btn.set_sensitive(True)
+
+        if device.device_id in self._existing_ids:
+            self._add_btn.set_sensitive(False)
+            self._set_status('This source is already in the project')
+        else:
+            self._add_btn.set_sensitive(True)
+            self._set_status(None)
+
+    def _autofill_name(self, device: DeviceInfo):
+        """Prefill the name entry, but keep the user's own edits."""
+        current = self._name_entry.get_text().strip()
+        if not current or current == self._last_autofill:
+            self._last_autofill = device.name
+            self._name_entry.set_text(device.name)
 
     def _setup_preview_ui(self, device: DeviceInfo):
         while child := self._preview_grid.get_first_child():
@@ -160,33 +207,48 @@ class AddSourceDialog(Gtk.Window):
 
         src = create_source_element(device.device_id)
         if src is None:
+            self._set_status('Cannot open this device for preview')
             return
 
+        try:
+            self._build_preview_pipeline(src)
+        except RuntimeError as e:
+            self._set_status(f'Preview error: {e}')
+
+    def _build_preview_pipeline(self, src: Gst.Element):
         queue = Gst.ElementFactory.make('queue')
         convert = Gst.ElementFactory.make('audioconvert')
         level = Gst.ElementFactory.make('level')
         level.set_property('interval', 200000000)
         sink = Gst.ElementFactory.make('fakesink')
+        if not all((queue, convert, level, sink)):
+            raise RuntimeError('missing GStreamer element')
 
-        self._pipeline = Gst.Pipeline.new('preview')
+        pipeline = Gst.Pipeline.new('preview')
         for el in (src, queue, convert, level, sink):
-            self._pipeline.add(el)
+            pipeline.add(el)
 
-        src.link(queue)
-        queue.link(convert)
-        convert.link(level)
-        level.link(sink)
+        if not (src.link(queue) and queue.link(convert)
+                and convert.link(level) and level.link(sink)):
+            raise RuntimeError('failed to link preview elements')
 
-        bus = self._pipeline.get_bus()
+        bus = pipeline.get_bus()
         bus.add_signal_watch()
         bus.connect('message::element', self._on_level_msg)
+        bus.connect('message::error', self._on_preview_error)
 
-        self._pipeline.set_state(Gst.State.PLAYING)
+        self._pipeline = pipeline
+        pipeline.set_state(Gst.State.PLAYING)
 
     def _stop_preview(self):
         if self._pipeline:
             self._pipeline.set_state(Gst.State.NULL)
             self._pipeline = None
+
+    def _on_preview_error(self, bus, msg):
+        err, _debug = msg.parse_error()
+        self._set_status(f'Preview error: {err}')
+        self._stop_preview()
 
     def _on_level_msg(self, bus, msg):
         s = msg.get_structure()
@@ -200,7 +262,7 @@ class AddSourceDialog(Gtk.Window):
         if not rms or not isinstance(rms, list):
             return
 
-        levels = [_db_to_level(v) for v in rms]
+        levels = [db_to_level(v) for v in rms]
 
         if len(levels) >= 2:
             self._l_indicator.set_level(levels[0])
@@ -216,10 +278,14 @@ class AddSourceDialog(Gtk.Window):
         if idx == Gtk.INVALID_LIST_POSITION:
             return
         device = self._devices[idx]
+        if device.device_id in self._existing_ids:
+            return
+
+        name = self._name_entry.get_text().strip() or device.name
         vol = self._vol_btn.get_value()
 
         source = ChannelStrip(
-            name=device.name,
+            name=name,
             device_id=device.device_id,
             is_stereo=device.is_stereo,
             volume=vol,

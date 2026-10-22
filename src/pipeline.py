@@ -39,7 +39,8 @@ ProgressCallback = Callable[[float], None]
 ErrorCallback = Callable[[str], None]
 
 
-def _db_to_level(db: float) -> float:
+def db_to_level(db: float) -> float:
+    """Map a GStreamer level dB value onto a 0.0–1.0 meter fraction."""
     if db < -60:
         return 0.0
     if db > 0:
@@ -244,8 +245,8 @@ class _PerSourcePipeline:
         if not rms or not isinstance(rms, list) or len(rms) == 0:
             return
 
-        left = _db_to_level(rms[0])
-        right = _db_to_level(rms[1]) if self._is_stereo and len(rms) > 1 else None
+        left = db_to_level(rms[0])
+        right = db_to_level(rms[1]) if self._is_stereo and len(rms) > 1 else None
 
         if self._level_cb:
             self._level_cb(self.index, left, right)

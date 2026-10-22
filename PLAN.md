@@ -357,3 +357,24 @@ audiomixer ! audioconvert ! wavenc ! filesink location=merged.wav
   `is_stereo` исправляется и строки перестраиваются один раз (не во время записи)
 - **Изменено:** `src/pipeline.py`, `src/project.py`, `src/main.py`,
   `src/device_monitor.py`, `src/window.py`, `PLAN.md`
+
+### Фаза 15 — UX-полировка ✅
+AddSourceDialog:
+- Загрузка устройств через `GLib.idle_add` после показа окна — конструктор
+  больше не фризит UI (плюс кэш снимка устройств из Фазы 14)
+- Поле «Source name»: предзаполнение именем устройства (автозаполнение не
+  затирает пользовательский ввод), пустое имя → имя устройства
+- Защита от дублей: уже добавленное устройство → кнопка Add отключена +
+  статус «This source is already in the project» (`existing_device_ids` из окна)
+- Preview-pipeline: обработчик `message::error` (раньше сбой молчал),
+  статус-строка для ошибок/отсутствия устройств, проверки link/make
+
+Окно:
+- Убран Space-хоткей записи (конфликтовал с активацией сфокусированной кнопки);
+  остались Ctrl+R, Ctrl+Shift+E, Escape (через close-request flow)
+- `_show_error()`: один диалог за раз — серия ошибок (несколько устройств
+  сразу) больше не создаёт стопку диалогов; подавленные пишутся в stderr
+- `_db_to_level` → публичная `db_to_level` в `pipeline.py`, дубликат из
+  диалога удалён (запланировано на Фазу 16 — выполнено здесь заодно)
+- **Изменено:** `src/dialogs/add_source_dialog.py`, `src/window.py`,
+  `src/pipeline.py`, `PLAN.md`

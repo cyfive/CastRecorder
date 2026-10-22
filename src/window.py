@@ -17,6 +17,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 
 import os
+import sys
 from pathlib import Path
 
 from gi.repository import Gdk, Gio, GLib, Gtk
@@ -43,6 +44,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._recorded_files: list[str] = []
         self._device_check_id: int | None = None
         self._close_after_stop = False
+        self._error_dialog_open = False
 
         self.set_title('Podcast Recorder')
         self.set_default_size(800, 600)
@@ -137,9 +139,8 @@ class MainWindow(Gtk.ApplicationWindow):
                 self._on_export(self._export_btn)
                 return True
             return False
-        if keyval == Gdk.KEY_space:
-            self._on_record(self._record_btn)
-            return True
+        # No plain-space shortcut on purpose: it would clash with the
+        # activation of whatever button currently has focus.
         return False
 
     def _show_empty_state(self):
@@ -345,12 +346,26 @@ class MainWindow(Gtk.ApplicationWindow):
         GLib.idle_add(self._show_error, message)
 
     def _show_error(self, message: str):
+        # One error dialog at a time: bursts (e.g. several devices failing
+        # at once) would otherwise stack dialogs on top of each other.
+        if self._error_dialog_open:
+            print(f'podcast-recorder: suppressed error: {message}',
+                  file=sys.stderr)
+            return
+        self._error_dialog_open = True
         dialog = Gtk.AlertDialog(
             message='Error',
             detail=message,
         )
         dialog.set_buttons(['OK'])
-        dialog.choose(self, None, None, None)
+        dialog.choose(self, None, self._on_error_dialog_closed, None)
+
+    def _on_error_dialog_closed(self, dialog, result, user_data):
+        self._error_dialog_open = False
+        try:
+            dialog.choose_finish(result)
+        except GLib.Error:
+            pass
 
     def _update_action_buttons(self):
         session = self._session
@@ -469,7 +484,11 @@ class MainWindow(Gtk.ApplicationWindow):
     def _on_add_source(self, button):
         if self.project is None:
             return
-        AddSourceDialog(self, on_added=self._on_source_added).present()
+        AddSourceDialog(
+            self,
+            on_added=self._on_source_added,
+            existing_device_ids={s.device_id for s in self.project.sources},
+        ).present()
 
     def _on_source_added(self, source: ChannelStrip):
         self.project.sources.append(source)
