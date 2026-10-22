@@ -169,6 +169,8 @@ class MainWindow(Gtk.ApplicationWindow):
             channel = ChannelBox(
                 source=source,
                 on_delete=lambda s=source: self._on_delete_source(s),
+                on_volume_changed=lambda v, s=source: self._on_volume_changed(s, v),
+                on_mute_toggled=lambda m, s=source: self._on_mute_toggled(s, m),
             )
             available = device_exists(source.device_id)
             channel.set_device_available(available)
@@ -442,6 +444,22 @@ class MainWindow(Gtk.ApplicationWindow):
         self.project.sources.append(source)
         self._mark_dirty()
         self._show_project_content()
+
+    def _on_volume_changed(self, source: ChannelStrip, value: float):
+        """VolumeButton changed: apply live to the session and mark dirty."""
+        self._mark_dirty()
+        if self.project and source in self.project.sources:
+            index = self.project.sources.index(source)
+            if self._session:
+                self._session.set_volume(index, value)
+
+    def _on_mute_toggled(self, source: ChannelStrip, muted: bool):
+        """Mute button toggled: apply live to the session and mark dirty."""
+        self._mark_dirty()
+        if self.project and source in self.project.sources:
+            index = self.project.sources.index(source)
+            if self._session:
+                self._session.set_muted(index, muted)
 
     def _on_delete_source(self, source: ChannelStrip):
         if self.is_recording():

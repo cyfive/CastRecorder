@@ -22,14 +22,21 @@ from ..models import ChannelStrip
 from .level_indicator import LevelIndicator
 
 
+MUTE_ICON = 'audio-volume-muted-symbolic'
+UNMUTE_ICON = 'audio-volume-high-symbolic'
+
+
 class SourceRow(Gtk.Box):
-    def __init__(self, source: ChannelStrip, on_delete=None, **kwargs):
+    def __init__(self, source: ChannelStrip, on_delete=None,
+                 on_volume_changed=None, on_mute_toggled=None, **kwargs):
         super().__init__(
             orientation=Gtk.Orientation.VERTICAL,
             spacing=4,
             **kwargs,
         )
         self._source = source
+        self._on_volume_changed = on_volume_changed
+        self._on_mute_toggled = on_mute_toggled
 
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         name_label = Gtk.Label(label=source.name)
@@ -94,6 +101,17 @@ class SourceRow(Gtk.Box):
 
             self._r_indicator = None
 
+        self._mute_btn = Gtk.ToggleButton()
+        self._mute_btn.set_icon_name(
+            MUTE_ICON if source.muted else UNMUTE_ICON
+        )
+        self._mute_btn.set_active(source.muted)
+        self._mute_btn.set_valign(Gtk.Align.CENTER)
+        self._mute_btn.add_css_class('flat')
+        self._mute_btn.set_tooltip_text('Mute')
+        self._mute_btn.connect('toggled', self._on_mute_toggled)
+        grid.attach(self._mute_btn, 3, 0, 1, 2)
+
         self.append(grid)
 
     def set_device_available(self, available: bool):
@@ -106,3 +124,12 @@ class SourceRow(Gtk.Box):
 
     def _on_volume_changed(self, btn, value):
         self._source.volume = value
+        if self._on_volume_changed:
+            self._on_volume_changed(value)
+
+    def _on_mute_toggled(self, btn):
+        muted = btn.get_active()
+        btn.set_icon_name(MUTE_ICON if muted else UNMUTE_ICON)
+        self._source.muted = muted
+        if self._on_mute_toggled:
+            self._on_mute_toggled(muted)

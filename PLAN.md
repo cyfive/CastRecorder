@@ -303,3 +303,22 @@ audiomixer ! audioconvert ! wavenc ! filesink location=merged.wav
 - Preview-сессии: недоступные источники пропускаются молча (затемнение через poll),
   диалоги ошибок — только для записи
 - **Изменено:** `src/pipeline.py`, `src/window.py`, `src/main.py`, `PLAN.md`
+
+### Фаза 12 — Громкость и mute ✅
+Регулятор громкости начал реально влиять на звук (раньше `volume` только
+сохранялся в YAML, пайплайны его не применяли):
+
+- Элемент `volume` в обоих пайплайнах: `src ! volume ! level ! ...`
+  (до `level` — индикатор показывает пост-громкость; до `tee` — влияет и на
+  запись, и на preview)
+- `_PerSourcePipeline(volume=..., muted=...)` — начальное значение из `ChannelStrip`;
+  `set_volume()` / `set_muted()` — живое обновление; mute → `volume=0.0`
+- `RecordingSession.set_volume(index, value)` / `set_muted(index, muted)` —
+  прокидка в pipeline по индексу источника
+- Кнопка Mute (`Gtk.ToggleButton`, иконки `audio-volume-muted/high-symbolic`)
+  в `SourceRow` (Grid, col 3, span 2)
+- Изменение громкости/mute помечает проект изменённым (`_mark_dirty()`) —
+  раньше вращение ручки терялось при закрытии без вопросов
+- Поле `muted` в YAML стало рабочим: восстанавливается при открытии проекта
+- **Изменено:** `src/pipeline.py`, `src/widgets/source_row.py`,
+  `src/widgets/channel_box.py`, `src/window.py`, `PLAN.md`

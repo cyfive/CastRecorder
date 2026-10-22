@@ -50,14 +50,19 @@ class _PerSourcePipeline:
     def __init__(self, index: int, device_id: str, device_is_stereo: bool,
                  level_cb: LevelCallback,
                  stopped_cb: Callable[[], None] | None = None,
-                 error_cb: ErrorCallback | None = None):
+                 error_cb: ErrorCallback | None = None,
+                 volume: float = 1.0, muted: bool = False):
         self.index = index
         self._device_id = device_id
         self._is_stereo = device_is_stereo
         self._level_cb = level_cb
         self._stopped_cb = stopped_cb
         self._error_cb = error_cb
+        self._volume_value = max(0.0, min(1.0, volume))
+        self._muted = muted
         self.pipeline: Gst.Pipeline | None = None
+        self._volume_el: Gst.Element | None = None
+        self._filesink: Gst.Element | None = None
         self._recording = False
         self._record_queue_pad: Gst.Pad | None = None
         self._block_probe_id: int | None = None
@@ -131,9 +136,24 @@ class _PerSourcePipeline:
     def _on_block_data(pad, info):
         return Gst.PadProbeReturn.DROP
 
+    def set_volume(self, value: float):
+        """Live volume update (0.0–1.0), applied to the pipeline element."""
+        self._volume_value = max(0.0, min(1.0, value))
+        self._apply_volume()
+
+    def set_muted(self, muted: bool):
+        self._muted = muted
+        self._apply_volume()
+
+    def _apply_volume(self):
+        if self._volume_el is not None:
+            effective = 0.0 if self._muted else self._volume_value
+            self._volume_el.set_property('volume', effective)
+
     def _build_pipeline(self, record: bool):
         self._set_null()
         self._remove_block_probe()
+        self._volume_el = None
 
         pipeline = Gst.Pipeline.new(f'source-{self.index}')
 
@@ -141,6 +161,7 @@ class _PerSourcePipeline:
         if src is None:
             raise RuntimeError(f'Cannot create source element for device {self._device_id}')
 
+        volume = Gst.ElementFactory.make('volume')
         level = Gst.ElementFactory.make('level')
         level.set_property('interval', 200000000)
 
@@ -157,11 +178,12 @@ class _PerSourcePipeline:
             wavenc = Gst.ElementFactory.make('wavenc')
             sink_record = Gst.ElementFactory.make('filesink')
 
-            elements = [src, level, tee, q_preview, sink_preview,
+            elements = [src, volume, level, tee, q_preview, sink_preview,
                         q_record, convert, resample, wavenc, sink_record]
             for el in elements:
                 pipeline.add(el)
-            src.link(level)
+            src.link(volume)
+            volume.link(level)
             level.link(tee)
             tee.link(q_preview)
             q_preview.link(sink_preview)
@@ -176,14 +198,18 @@ class _PerSourcePipeline:
             queue = Gst.ElementFactory.make('queue')
             sink = Gst.ElementFactory.make('fakesink')
 
-            for el in (src, level, queue, sink):
+            for el in (src, volume, level, queue, sink):
                 pipeline.add(el)
-            src.link(level)
+            src.link(volume)
+            volume.link(level)
             level.link(queue)
             queue.link(sink)
 
             self._filesink = None
             self._record_queue_pad = None
+
+        self._volume_el = volume
+        self._apply_volume()
 
         bus = pipeline.get_bus()
         bus.add_signal_watch()
@@ -282,6 +308,8 @@ class RecordingSession:
                 level_cb=self._on_level,
                 stopped_cb=self._on_pipeline_stopped,
                 error_cb=self._on_error,
+                volume=src.volume,
+                muted=src.muted,
             )
             try:
                 pp.start_preview()
@@ -306,6 +334,8 @@ class RecordingSession:
                 level_cb=self._on_level,
                 stopped_cb=self._on_pipeline_stopped,
                 error_cb=self._on_error,
+                volume=src.volume,
+                muted=src.muted,
             )
             out = self._output_path(src, i)
             try:
@@ -354,6 +384,18 @@ class RecordingSession:
         self._stop_pipelines()
         self._state = 'idle'
         self._paused = False
+
+    def set_volume(self, index: int, value: float):
+        """Live volume update for the source with the given index."""
+        for p in self._pipelines:
+            if p.index == index:
+                p.set_volume(value)
+
+    def set_muted(self, index: int, muted: bool):
+        """Live mute toggle for the source with the given index."""
+        for p in self._pipelines:
+            if p.index == index:
+                p.set_muted(muted)
 
     def _on_pipeline_stopped(self):
         if self._state != 'stopping':

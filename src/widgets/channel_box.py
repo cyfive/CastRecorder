@@ -23,7 +23,8 @@ from .source_row import SourceRow
 
 
 class ChannelBox(Gtk.Frame):
-    def __init__(self, source: ChannelStrip, on_delete=None, **kwargs):
+    def __init__(self, source: ChannelStrip, on_delete=None,
+                 on_volume_changed=None, on_mute_toggled=None, **kwargs):
         super().__init__(**kwargs)
         self.add_css_class('card')
 
@@ -34,7 +35,12 @@ class ChannelBox(Gtk.Frame):
         vbox.set_margin_bottom(8)
         self.set_child(vbox)
 
-        self._source_row = SourceRow(source, on_delete=on_delete)
+        self._source_row = SourceRow(
+            source,
+            on_delete=on_delete,
+            on_volume_changed=on_volume_changed,
+            on_mute_toggled=on_mute_toggled,
+        )
         vbox.append(self._source_row)
 
         self._source = source
