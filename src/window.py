@@ -20,6 +20,7 @@ from pathlib import Path
 
 from gi.repository import Gdk, Gio, GLib, Gtk
 
+from .device_monitor import device_exists
 from .dialogs.add_source_dialog import AddSourceDialog
 from .dialogs.export_dialog import ExportDialog
 from .dialogs.settings_dialog import SettingsDialog
@@ -39,6 +40,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._session: RecordingSession | None = None
         self._channels: list[ChannelBox] = []
         self._recorded_files: list[str] = []
+        self._device_check_id: int | None = None
 
         self.set_title('Podcast Recorder')
         self.set_default_size(800, 600)
@@ -165,10 +167,13 @@ class MainWindow(Gtk.ApplicationWindow):
                 source=source,
                 on_delete=lambda s=source: self._on_delete_source(s),
             )
+            available = device_exists(source.device_id)
+            channel.set_device_available(available)
             box.append(channel)
             self._channels.append(channel)
 
         self._scrolled.set_child(box)
+        self._start_device_poll()
         self._start_previews()
 
     def _start_previews(self):
@@ -185,10 +190,35 @@ class MainWindow(Gtk.ApplicationWindow):
         self._update_action_buttons()
 
     def _stop_session(self):
+        self._stop_device_poll()
         if self._session:
             self._session.cleanup()
             self._session = None
         self._update_action_buttons()
+
+    def _start_device_poll(self):
+        self._stop_device_poll()
+        self._refresh_device_availability()
+        self._device_check_id = GLib.timeout_add_seconds(3, self._poll_device_availability)
+
+    def _stop_device_poll(self):
+        if self._device_check_id is not None:
+            GLib.source_remove(self._device_check_id)
+            self._device_check_id = None
+
+    def _refresh_device_availability(self):
+        if self.project is None or not self._channels:
+            return
+        for source, channel in zip(self.project.sources, self._channels):
+            try:
+                available = device_exists(source.device_id)
+                channel.set_device_available(available)
+            except Exception:
+                pass
+
+    def _poll_device_availability(self) -> bool:
+        self._refresh_device_availability()
+        return True
 
     def _on_level(self, index: int, left: float, right: float | None):
         if index < len(self._channels):

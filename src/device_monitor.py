@@ -102,6 +102,32 @@ def get_audio_sources() -> list[DeviceInfo]:
     return devices
 
 
+def _match_device_id(props, device_id: str) -> bool:
+    for key in ('node.name', 'alsa.device', 'object.path'):
+        try:
+            v = props.get_value(key)
+            if isinstance(v, str) and v == device_id:
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def device_exists(device_id: str) -> bool:
+    """Check if a device with the given device_id is currently available."""
+    for dev, props, _ in _iter_devices('Audio/Source'):
+        if _match_device_id(props, device_id):
+            return True
+
+    if device_id.endswith('.monitor'):
+        base_id = device_id[:-len('.monitor')]
+        for dev, props, _ in _iter_devices('Audio/Sink'):
+            if _match_device_id(props, base_id):
+                return True
+
+    return False
+
+
 def create_source_element(device_id: str) -> Gst.Element | None:
     """Create a GStreamer source element for the device matching device_id.
 
@@ -109,12 +135,8 @@ def create_source_element(device_id: str) -> Gst.Element | None:
     Falls back to pulsesrc/pipewiresrc for monitor sources.
     """
     for dev, props, _ in _iter_devices('Audio/Source'):
-        try:
-            v = props.get_value('node.name')
-            if isinstance(v, str) and v == device_id:
-                return dev.create_element()
-        except Exception:
-            continue
+        if _match_device_id(props, device_id):
+            return dev.create_element()
 
     if device_id.endswith('.monitor'):
         for factory_name in ('pulsesrc', 'pipewiresrc'):
@@ -127,11 +149,4 @@ def create_source_element(device_id: str) -> Gst.Element | None:
             except TypeError:
                 continue
 
-    el = Gst.ElementFactory.make('autoaudiosrc')
-    if el is None:
-        return None
-    try:
-        el.set_property('device', device_id)
-    except TypeError:
-        pass
-    return el
+    return None

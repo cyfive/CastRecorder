@@ -143,12 +143,14 @@ class AddSourceDialog(Gtk.Window):
 
         self._l_label.set_text('L' if device.is_stereo else 'M')
         self._preview_grid.attach(self._l_label, 0, 0, 1, 1)
+        self._l_indicator.set_valign(Gtk.Align.CENTER)
         self._preview_grid.attach(self._l_indicator, 1, 0, 1, 1)
         self._preview_grid.attach(self._vol_btn, 2, 0, 1, 2)
 
         if device.is_stereo:
             self._r_label.set_text('R')
             self._preview_grid.attach(self._r_label, 0, 1, 1, 1)
+            self._r_indicator.set_valign(Gtk.Align.CENTER)
             self._preview_grid.attach(self._r_indicator, 1, 1, 1, 1)
 
         self._preview_box.set_visible(True)

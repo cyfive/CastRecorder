@@ -245,8 +245,12 @@ class RecordingSession:
                 stopped_cb=self._on_pipeline_stopped,
                 error_cb=self._on_error,
             )
-            pp.start_preview()
-            self._pipelines.append(pp)
+            try:
+                pp.start_preview()
+                self._pipelines.append(pp)
+            except RuntimeError:
+                if self._on_error:
+                    self._on_error(f'Source "{src.name}": device not available')
 
     def start_recording(self):
         self._stop_pipelines()
@@ -264,9 +268,13 @@ class RecordingSession:
                 error_cb=self._on_error,
             )
             out = self._output_path(src, i)
-            self._recorded_paths.append(out)
-            pp.start_recording(out)
-            self._pipelines.append(pp)
+            try:
+                pp.start_recording(out)
+                self._pipelines.append(pp)
+                self._recorded_paths.append(out)
+            except RuntimeError:
+                if self._on_error:
+                    self._on_error(f'Source "{src.name}": device not available')
 
     def pause(self):
         for p in self._pipelines:

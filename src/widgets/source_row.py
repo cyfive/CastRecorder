@@ -32,7 +32,7 @@ class SourceRow(Gtk.Box):
         self._source = source
 
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        name_label = Gtk.Label(label=f'Input source: {source.name}')
+        name_label = Gtk.Label(label=source.name)
         name_label.set_halign(Gtk.Align.START)
         name_label.set_hexpand(True)
         header.append(name_label)
@@ -57,6 +57,7 @@ class SourceRow(Gtk.Box):
             grid.attach(l_label, 0, 0, 1, 1)
 
             self._l_indicator = LevelIndicator()
+            self._l_indicator.set_valign(Gtk.Align.CENTER)
             grid.attach(self._l_indicator, 1, 0, 1, 1)
 
             self._vol_btn = Gtk.VolumeButton()
@@ -72,6 +73,7 @@ class SourceRow(Gtk.Box):
             grid.attach(r_label, 0, 1, 1, 1)
 
             self._r_indicator = LevelIndicator()
+            self._r_indicator.set_valign(Gtk.Align.CENTER)
             grid.attach(self._r_indicator, 1, 1, 1, 1)
         else:
             m_label = Gtk.Label(label='M')
@@ -81,16 +83,21 @@ class SourceRow(Gtk.Box):
             grid.attach(m_label, 0, 0, 1, 1)
 
             self._l_indicator = LevelIndicator()
+            self._l_indicator.set_valign(Gtk.Align.CENTER)
             grid.attach(self._l_indicator, 1, 0, 1, 1)
 
             self._vol_btn = Gtk.VolumeButton()
             self._vol_btn.set_value(source.volume)
+            self._vol_btn.set_valign(Gtk.Align.CENTER)
             self._vol_btn.connect('value-changed', self._on_volume_changed)
             grid.attach(self._vol_btn, 2, 0, 1, 1)
 
             self._r_indicator = None
 
         self.append(grid)
+
+    def set_device_available(self, available: bool):
+        self.set_opacity(1.0 if available else 0.4)
 
     def set_levels(self, left: float, right: float | None = None):
         self._l_indicator.set_level(left)

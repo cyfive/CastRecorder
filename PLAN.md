@@ -128,6 +128,17 @@ sources:
 через `device_monitor.create_source_element(device_id)` — возвращает готовый
 элемент (pulsesrc / alsasrc), настроенный на нужное устройство.
 Для мониторов (`.monitor` суффикс) используется `pulsesrc`/`pipewiresrc` напрямую.
+Если устройство не найдено — возвращается `None` (без fallback на `autoaudiosrc`).
+
+`create_source_element()` ищет device_id по трём ключам (`node.name`, `alsa.device`, `object.path`)
+через `_match_device_id()` — единообразно с `device_exists()` и `_device_id()`.
+
+Перед созданием pipeline доступность устройства проверяется через
+`device_monitor.device_exists(device_id)`. Недоступные источники затемняются
+(opacity 0.4, pipeline не создаётся), ошибка показывается через `Gtk.AlertDialog`.
+
+`GLib.timeout_add_seconds(3)` опрашивает `device_exists()` — при появлении
+устройства затемнение снимается автоматически.
 
 ### Level preview (на каждый источник)
 
@@ -148,7 +159,7 @@ t. ! queue ! audioconvert ! audioresample ! wavenc ! filesink location=<path>
 
 - Каждый источник пишется в отдельный WAV:
   `{source_name}_{timestamp}.wav` (в `output_dir` из проекта)
-- **Pause:** `pipeline.set_state(Gst.State.PAUSED)`
+- **Pause:** `GstPadProbe BLOCK_DOWNSTREAM` на `q_record.sink`; источник и preview-ветка продолжают работать
 - **Stop:** `pipeline.send_event(Gst.Event.new_eos())` → EOS на bus → `set_state(NULL)`
 - WAV: IEEE float, 32-bit, 48 kHz, моно/стерео по источнику
 
@@ -248,6 +259,7 @@ audiomixer ! audioconvert ! wavenc ! filesink location=merged.wav
 - Удаление источника из `project.sources` и `_channels`
 - Перестроение списка каналов через `_show_project_content()`
 - Запрет удаления во время записи (is_recording)
+- Кнопка × активна даже для недоступных устройств (только opacity, не set_sensitive)
 - **Изменено:** `src/widgets/source_row.py`, `src/widgets/channel_box.py`, `src/window.py`, `PLAN.md`
 
 ### Фаза 9 — Settings проекта ✅
@@ -257,3 +269,9 @@ audiomixer ! audioconvert ! wavenc ! filesink location=merged.wav
 - Сохранение: обновление `project.name`, `project.output_dir`, `set_project_dirty`
 - **Создано:** `src/dialogs/settings_dialog.py`
 - **Изменено:** `src/window.py`, `src/main.py`, `PLAN.md`, `AGENTS.md`
+
+### Фаза 10 — Упрощение индикаторов уровня ✅
+- `LevelIndicator` переписан с `Gtk.DrawingArea` на `Gtk.ProgressBar`
+- Убрана цветовая индикация (зелёный→жёлтый→красный)
+- `set_level(value)` вызывает `set_fraction(value)` — API не изменился
+- **Изменено:** `src/widgets/level_indicator.py`, `PLAN.md`

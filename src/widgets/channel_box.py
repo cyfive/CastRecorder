@@ -41,3 +41,6 @@ class ChannelBox(Gtk.Frame):
 
     def set_levels(self, left: float, right: float | None = None):
         self._source_row.set_levels(left, right)
+
+    def set_device_available(self, available: bool):
+        self._source_row.set_device_available(available)

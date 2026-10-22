@@ -1,5 +1,5 @@
 {
-  "app-id": "com.podcastrecorder.app",
+  "app-id": "ru.braininside.podcastrecorder",
   "runtime": "org.gnome.Platform",
   "runtime-version": "47",
   "sdk": "org.gnome.Sdk",
