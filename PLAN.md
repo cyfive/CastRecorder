@@ -416,3 +416,26 @@ AddSourceDialog:
 - **Изменено:** `src/pipeline.py`, `src/models.py`,
   `src/dialogs/add_source_dialog.py`, `meson.build`, `requirements.txt`,
   `.gitignore`, `AGENTS.md`, `PLAN.md`
+
+### Дефект — mute/volume не работали (исправлено) ✅
+При ручном тестировании: после включения и выключения mute звук источника
+пропадал навсегда.
+
+- **Причина:** в `SourceRow` колбэки сохранялись в атрибуты с именами
+  методов-обработчиков (`self._on_mute_toggled = on_mute_toggled`) — атрибут
+  экземпляра затенял метод, и `connect()` подключал лямбду окна напрямую,
+  минуя обработчик. `toggled` приносит `(button)` → в пайплайн уходил объект
+  `Gtk.ToggleButton` вместо bool → `self._muted` всегда truthy →
+  `volume=0.0` навсегда; иконка не менялась, `source.muted` не писался.
+  То же затенение ломало громкость: `value-changed(button, value)` →
+  лямбда получала `s=value` → `set_volume` никогда не вызывался.
+- **Исправление:** атрибуты переименованы в `_volume_changed_cb` /
+  `_mute_toggled_cb` (не пересекаются с методами); методы-обработчики снова
+  в цепочке сигналов: обновляют модель, иконку и зовут колбэк с корректным
+  типом (bool/float).
+- **Регрессия:** `tests/test_source_row.py` — виджет-тесты (toggle mute
+  roundtrip: bool True/False, иконка, volume → значение) со skip без
+  дисплея; `tests/test_pipeline.py::test_live_volume_and_mute_roundtrip` —
+  на живом пайплайне: mute → 0.0, unmute → восстановление уровня.
+- **Изменено:** `src/widgets/source_row.py`, `tests/test_source_row.py`,
+  `tests/test_pipeline.py`, `PLAN.md`

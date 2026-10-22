@@ -35,8 +35,12 @@ class SourceRow(Gtk.Box):
             **kwargs,
         )
         self._source = source
-        self._on_volume_changed = on_volume_changed
-        self._on_mute_toggled = on_mute_toggled
+        # NOTE: callback attributes must not share names with the signal
+        # handler methods below — an instance attribute would shadow the
+        # method and Gtk would connect the callback directly, bypassing
+        # the handler (this is exactly how the mute/volume bug happened).
+        self._volume_changed_cb = on_volume_changed
+        self._mute_toggled_cb = on_mute_toggled
 
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         name_label = Gtk.Label(label=source.name)
@@ -124,12 +128,12 @@ class SourceRow(Gtk.Box):
 
     def _on_volume_changed(self, btn, value):
         self._source.volume = value
-        if self._on_volume_changed:
-            self._on_volume_changed(value)
+        if self._volume_changed_cb:
+            self._volume_changed_cb(value)
 
     def _on_mute_toggled(self, btn):
         muted = btn.get_active()
         btn.set_icon_name(MUTE_ICON if muted else UNMUTE_ICON)
         self._source.muted = muted
-        if self._on_mute_toggled:
-            self._on_mute_toggled(muted)
+        if self._mute_toggled_cb:
+            self._mute_toggled_cb(muted)

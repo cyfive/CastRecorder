@@ -172,6 +172,38 @@ def test_halt_tears_down_without_stopped_callback():
     assert stopped == []  # halt never reports a graceful stop
 
 
+def test_live_volume_and_mute_roundtrip(gst_init, monkeypatch, tmp_path):
+    """Regression: after muting, unmuting must restore the audio level.
+
+    (A truthy non-bool once reached set_muted() and left the source
+    silent forever.)"""
+    from src.pipeline import make_element
+
+    monkeypatch.setattr(
+        pipeline_mod, 'create_source_element',
+        lambda _: make_element('audiotestsrc'),
+    )
+    session = RecordingSession(
+        sources=[ChannelStrip(name='Test', device_id='fake', volume=0.7)],
+        output_dir=str(tmp_path),
+        on_level=lambda *a: None,
+        on_stopped=lambda: None,
+    )
+    session.start_previews()
+    pp = session._pipelines[0]
+
+    session.set_volume(0, 0.3)
+    assert pp._volume_el.get_property('volume') == pytest.approx(0.3)
+
+    session.set_muted(0, True)
+    assert pp._volume_el.get_property('volume') == 0.0
+
+    session.set_muted(0, False)
+    assert pp._volume_el.get_property('volume') == pytest.approx(0.3)
+
+    session.halt()
+
+
 # --- full pipeline integration (real GStreamer, audiotestsrc) ---
 
 def test_record_stop_produces_wav(gst_init, monkeypatch, tmp_path):
