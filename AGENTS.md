@@ -11,6 +11,7 @@
 ```bash
 # Установка зависимостей
 pip install -r requirements.txt
+pip install -r requirements-dev.txt   # pytest, meson, ninja
 
 # Сборка
 meson setup build && ninja -C build
@@ -22,7 +23,7 @@ python -m src
 ninja -C build run
 
 # Тесты
-pytest tests/
+pytest tests/            # или: ninja -C build check
 ```
 
 ## Архитектура
@@ -37,21 +38,26 @@ pytest tests/
 ```
 src/
 ├── main.py               # Gtk.Application
-├── project.py            # Project — YAML load/save
+├── project.py            # Project — YAML load/save (валидация, ValueError)
 ├── window.py             # MainWindow
-├── models.py             # ChannelStrip, RecordingSession
-├── pipeline.py           # GStreamer pipelines
-├── device_monitor.py     # GstDeviceMonitor
+├── models.py             # ChannelStrip (RecordingSession — в pipeline.py)
+├── pipeline.py           # GStreamer pipelines (RecordingSession, MergeSession)
+├── device_monitor.py     # GstDeviceMonitor (кэш-снимок, batch-проверки)
 ├── widgets/
 │   ├── level_indicator.py   # ProgressBar (L/R/M)
-│   ├── source_row.py        # строка канала
+│   ├── source_row.py        # строка канала (+ mute, volume)
 │   └── channel_box.py       # Box композиция
-└── dialogs/
-    ├── about_dialog.py
-    ├── add_source_dialog.py
-    ├── new_project_dialog.py
-    ├── export_dialog.py
-    └── settings_dialog.py
+├── dialogs/
+│   ├── about_dialog.py
+│   ├── add_source_dialog.py
+│   ├── new_project_dialog.py
+│   ├── export_dialog.py
+│   └── settings_dialog.py
+tests/
+├── conftest.py             # Gst.init fixture, pump main context
+├── test_project.py         # ProjectManager save/load/валидация
+├── test_pipeline.py        # сессия, пути, интеграция на audiotestsrc
+└── test_device_monitor.py  # ID-ключи, доступность, каналы (моки)
 ```
 
 ## Ключевые решения
@@ -72,6 +78,11 @@ src/
 - **AboutDialog:** в GTK 4 наследуется от `Gtk.Window`, нет сигнала `response`
 - **Удаление источника (Phase 8):** кнопка × в SourceRow, подтверждение через `Gtk.AlertDialog`, запрет во время записи
 - **Settings (Phase 9):** `SettingsDialog` редактирует name/output_dir проекта, `app.settings` action, акселератор `<Control>,`
+- **Lifecycle записи (Phase 11):** состояния сессии `idle/recording/stopping`; `stop()` идемпотентен, EOS → финализация WAV; `halt()` — принудительный teardown; клики Record во время `stopping` игнорируются; close-request: подтверждение при записи, Save/Discard/Cancel при dirty; title с `*`
+- **Громкость и mute (Phase 12):** элемент `volume` до `level`/`tee` — влияет на запись и индикаторы; кнопка Mute (`volume=0`); live-обновление через `session.set_volume/set_muted`
+- **Имена файлов (Phase 13):** `{sanitize(name)}_{index:02d}_{ts}.wav` — уникальность при дублях устройств; `_check_output_dir()` возвращает bool
+- **DeviceMonitor (Phase 14):** один проход Source+Sink с кэшем ~1 с; `get_device_availability(ids)` — батч-проверка; app-id `ru.braininside.podcastrecorder`
+- **Ошибки (Phase 15):** один AlertDialog за раз (подавленные — в stderr); у AddSourceDialog статус-строка вместо молчаливых сбоев preview
 
 ## Git
 
@@ -81,9 +92,12 @@ src/
 
 ## Пайплайны GStreamer
 
-**Level preview:** `<source-element> ! level ! queue ! fakesink`
-**Record:** `<source-element> ! level ! tee ! queue ! fakesink` + `queue ! audioconvert ! audioresample ! wavenc ! filesink`
+**Level preview:** `<source-element> ! volume ! level ! queue ! fakesink`
+**Record:** `<source-element> ! volume ! level ! tee ! queue ! fakesink` + `queue ! audioconvert ! audioresample ! wavenc ! filesink`
 **Merge:** `filesrc ! wavparse ! audioconvert ! audioresample ! queue ! audiomixer` (per source) → `audioconvert ! wavenc ! filesink`
+
+Элементы создаются через `make_element()` (проверка на `None` → `RuntimeError`),
+результаты `link()` проверяются.
 
 Источник создаётся через `device_monitor.create_source_element(device_id)`,
 который вызывает `Gst.Device.create_element()` — возвращает pulsesrc/alsasrc.
@@ -108,3 +122,10 @@ Resume снимает пробу, запись продолжается в то�
 7. Полировка (хоткеи, ошибки, Flatpak, Pause — GstPadProbe)
 8. Удаление источника (кнопка ×, подтверждение, запрет при записи)
 9. Settings проекта (SettingsDialog: name + output_dir)
+10. Упрощение индикаторов (ProgressBar), доступность устройств
+11. Lifecycle записи (состояния, graceful stop, close-handling)
+12. Громкость и mute (элемент volume, кнопка Mute)
+13. Уникальные файлы и валидация output_dir
+14. Надёжность (merge, load YAML, кэш DeviceMonitor, app-id)
+15. UX-полировка (AddSourceDialog, подавление ошибок, хоткеи)
+16. Тесты, синхронизация доков, гигиена кода

@@ -24,8 +24,6 @@ class ChannelStrip:
     is_stereo: bool = True
     volume: float = 0.8
     muted: bool = False
-    left_level: float = 0.0
-    right_level: float = 0.0
 
 
 @dataclass

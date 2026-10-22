@@ -54,6 +54,15 @@ def sanitize_name(name: str) -> str:
     return safe or 'source'
 
 
+def make_element(factory_name: str) -> Gst.Element:
+    """Create a GStreamer element; raises a descriptive RuntimeError when
+    the factory is missing (e.g. a plugin is not installed)."""
+    el = Gst.ElementFactory.make(factory_name)
+    if el is None:
+        raise RuntimeError(f'cannot create GStreamer element "{factory_name}"')
+    return el
+
+
 class _PerSourcePipeline:
     def __init__(self, index: int, device_id: str, device_is_stereo: bool,
                  level_cb: LevelCallback,
@@ -160,58 +169,57 @@ class _PerSourcePipeline:
 
     def _build_pipeline(self, record: bool):
         self._set_null()
-        self._remove_block_probe()
         self._volume_el = None
+
+        # Fail fast (before any pipeline object is created) when the
+        # device is gone.
+        src = create_source_element(self._device_id)
+        if src is None:
+            raise RuntimeError(
+                f'cannot create source element for device {self._device_id}'
+            )
 
         pipeline = Gst.Pipeline.new(f'source-{self.index}')
 
-        src = create_source_element(self._device_id)
-        if src is None:
-            raise RuntimeError(f'Cannot create source element for device {self._device_id}')
-
-        volume = Gst.ElementFactory.make('volume')
-        level = Gst.ElementFactory.make('level')
+        volume = make_element('volume')
+        level = make_element('level')
         level.set_property('interval', 200000000)
 
         if record:
-            tee = Gst.ElementFactory.make('tee')
+            tee = make_element('tee')
 
-            q_preview = Gst.ElementFactory.make('queue')
-            sink_preview = Gst.ElementFactory.make('fakesink')
+            q_preview = make_element('queue')
+            sink_preview = make_element('fakesink')
 
-            q_record = Gst.ElementFactory.make('queue')
+            q_record = make_element('queue')
             self._record_queue_pad = q_record.get_static_pad('sink')
-            convert = Gst.ElementFactory.make('audioconvert')
-            resample = Gst.ElementFactory.make('audioresample')
-            wavenc = Gst.ElementFactory.make('wavenc')
-            sink_record = Gst.ElementFactory.make('filesink')
+            convert = make_element('audioconvert')
+            resample = make_element('audioresample')
+            wavenc = make_element('wavenc')
+            sink_record = make_element('filesink')
 
             elements = [src, volume, level, tee, q_preview, sink_preview,
                         q_record, convert, resample, wavenc, sink_record]
             for el in elements:
                 pipeline.add(el)
-            src.link(volume)
-            volume.link(level)
-            level.link(tee)
-            tee.link(q_preview)
-            q_preview.link(sink_preview)
-            tee.link(q_record)
-            q_record.link(convert)
-            convert.link(resample)
-            resample.link(wavenc)
-            wavenc.link(sink_record)
+            if not (src.link(volume) and volume.link(level)
+                    and level.link(tee)
+                    and tee.link(q_preview) and q_preview.link(sink_preview)
+                    and tee.link(q_record) and q_record.link(convert)
+                    and convert.link(resample) and resample.link(wavenc)
+                    and wavenc.link(sink_record)):
+                raise RuntimeError('failed to link record pipeline elements')
 
             self._filesink = sink_record
         else:
-            queue = Gst.ElementFactory.make('queue')
-            sink = Gst.ElementFactory.make('fakesink')
+            queue = make_element('queue')
+            sink = make_element('fakesink')
 
             for el in (src, volume, level, queue, sink):
                 pipeline.add(el)
-            src.link(volume)
-            volume.link(level)
-            level.link(queue)
-            queue.link(sink)
+            if not (src.link(volume) and volume.link(level)
+                    and level.link(queue) and queue.link(sink)):
+                raise RuntimeError('failed to link preview pipeline elements')
 
             self._filesink = None
             self._record_queue_pad = None
@@ -350,9 +358,9 @@ class RecordingSession:
                 pp.start_recording(out)
                 self._pipelines.append(pp)
                 self._recorded_paths.append(out)
-            except RuntimeError:
+            except RuntimeError as e:
                 if self._on_error:
-                    self._on_error(f'Source "{src.name}": device not available')
+                    self._on_error(f'Source "{src.name}": {e}')
         if not self._pipelines:
             self._state = 'idle'
             return False
@@ -460,7 +468,13 @@ class MergeSession:
         if self._started or self._finished:
             return
         self._started = True
-        self._build_pipeline()
+        try:
+            self._build_pipeline()
+        except RuntimeError as e:
+            if self._on_error:
+                self._on_error(str(e))
+            self._notify_finished()
+            return
         self._pipeline.set_state(Gst.State.PLAYING)
 
     def cancel(self):
@@ -479,37 +493,36 @@ class MergeSession:
     def _build_pipeline(self):
         pipeline = Gst.Pipeline.new('merge')
 
-        mixer = Gst.ElementFactory.make('audiomixer')
+        mixer = make_element('audiomixer')
         pipeline.add(mixer)
 
         for path in self._source_paths:
-            src = Gst.ElementFactory.make('filesrc')
+            src = make_element('filesrc')
             src.set_property('location', path)
-            wavparse = Gst.ElementFactory.make('wavparse')
-            convert = Gst.ElementFactory.make('audioconvert')
-            resample = Gst.ElementFactory.make('audioresample')
-            queue = Gst.ElementFactory.make('queue')
+            wavparse = make_element('wavparse')
+            convert = make_element('audioconvert')
+            resample = make_element('audioresample')
+            queue = make_element('queue')
 
             for el in (src, wavparse, convert, resample, queue):
                 pipeline.add(el)
 
-            src.link(wavparse)
-            wavparse.link(convert)
-            convert.link(resample)
-            resample.link(queue)
-            queue.link(mixer)
+            if not (src.link(wavparse) and wavparse.link(convert)
+                    and convert.link(resample) and resample.link(queue)
+                    and queue.link(mixer)):
+                raise RuntimeError(f'failed to link merge branch for {path}')
 
-        out_convert = Gst.ElementFactory.make('audioconvert')
-        wavenc = Gst.ElementFactory.make('wavenc')
-        sink = Gst.ElementFactory.make('filesink')
+        out_convert = make_element('audioconvert')
+        wavenc = make_element('wavenc')
+        sink = make_element('filesink')
         sink.set_property('location', self._output_path)
 
         for el in (out_convert, wavenc, sink):
             pipeline.add(el)
 
-        mixer.link(out_convert)
-        out_convert.link(wavenc)
-        wavenc.link(sink)
+        if not (mixer.link(out_convert) and out_convert.link(wavenc)
+                and wavenc.link(sink)):
+            raise RuntimeError('failed to link merge output')
 
         bus = pipeline.get_bus()
         bus.add_signal_watch()

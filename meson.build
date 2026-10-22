@@ -3,10 +3,22 @@ project('podcast-recorder', 'c',
   meson_version: '>= 0.60.0',
 )
 
+# Prefer the project's venv interpreter when present; fall back to PATH.
+fs = import('fs')
+if fs.exists('venv/bin/python3')
+  python = find_program('venv/bin/python3')
+else
+  python = find_program('python3')
+endif
+
 run_target('run',
-  command: ['python3', '-m', 'src'],
+  command: [python, '-m', 'src'],
+)
+
+run_target('check',
+  command: [python, '-m', 'pytest', meson.current_source_dir() / 'tests'],
 )
 
 run_target('lint',
-  command: ['python3', '-m', 'flake8', 'src/'],
+  command: [python, '-m', 'flake8', 'src/'],
 )

@@ -1,2 +1,8 @@
+# Python dependencies (install inside a virtualenv).
 PyGObject>=3.42.0
 PyYAML>=6.0
+#
+# System packages (not pip-installable, required at runtime):
+#   gtk4, gst-python (GStreamer Python bindings),
+#   gstreamer plugin sets: base (audioconvert, audioresample, audiotestsrc),
+#   good (level, wavenc, audiomixer), PipeWire or PulseAudio (pulsesrc/pipewiresrc)

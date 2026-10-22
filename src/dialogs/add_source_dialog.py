@@ -21,7 +21,7 @@ from gi.repository import GLib, Gst, Gtk
 
 from ..device_monitor import DeviceInfo, create_source_element, get_audio_sources
 from ..models import ChannelStrip
-from ..pipeline import db_to_level
+from ..pipeline import db_to_level, make_element
 from ..widgets.level_indicator import LevelIndicator
 
 
@@ -216,13 +216,11 @@ class AddSourceDialog(Gtk.Window):
             self._set_status(f'Preview error: {e}')
 
     def _build_preview_pipeline(self, src: Gst.Element):
-        queue = Gst.ElementFactory.make('queue')
-        convert = Gst.ElementFactory.make('audioconvert')
-        level = Gst.ElementFactory.make('level')
+        queue = make_element('queue')
+        convert = make_element('audioconvert')
+        level = make_element('level')
         level.set_property('interval', 200000000)
-        sink = Gst.ElementFactory.make('fakesink')
-        if not all((queue, convert, level, sink)):
-            raise RuntimeError('missing GStreamer element')
+        sink = make_element('fakesink')
 
         pipeline = Gst.Pipeline.new('preview')
         for el in (src, queue, convert, level, sink):

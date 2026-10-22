@@ -378,3 +378,41 @@ AddSourceDialog:
   диалога удалён (запланировано на Фазу 16 — выполнено здесь заодно)
 - **Изменено:** `src/dialogs/add_source_dialog.py`, `src/window.py`,
   `src/pipeline.py`, `PLAN.md`
+
+### Фаза 16 — Тесты, доки, гигиена ✅
+Тесты (новый каталог `tests/`, 31 тест, всё зелёное):
+- `test_project.py` — roundtrip save/load (юникод, muted, volume), пустой
+  файл, не-mapping, битый YAML, `sources` не список, источник не mapping,
+  неверные типы → дефолты, OSError
+- `test_pipeline.py` — `db_to_level`, `sanitize_name`, уникальность
+  `_output_path` (индекс + счётчик коллизий), машина состояний сессии на
+  стабах (stop с мёртвыми pipeline, идемпотентность stop, откат при полном
+  отказе, halt без on_stopped), интеграция на `audiotestsrc`: запись →
+  stop → корректный финализированный WAV (RIFF size = размер файла),
+  pause → resume → stop → финализированный WAV
+- `test_device_monitor.py` — ID-ключи (`_device_keys`/`_match_device_id`),
+  listing с мониторами, `device_exists`, батч `get_device_availability`
+  (алиасы `alsa.device`), парсинг каналов (int, IntRange, fallback)
+- `conftest.py` — `gst_init` fixture + `pump_main_context()` (итерация
+  main loop для bus-колбэков без работающего main loop)
+- `pytest.ini` (`pythonpath = .`) — импорт `src` независимо от cwd;
+  `ninja -C build check` запускает тесты из build-каталога
+
+Гигиена:
+- `make_element()` — проверка `ElementFactory.make` на `None` →
+  `RuntimeError`; проверка результатов `link()` в record/preview/merge
+  пайплайнах; `MergeSession.start()` ловит ошибки сборки → `on_error`
+- `_PerSourcePipeline._build_pipeline`: src-элемент создаётся до
+  `Gst.Pipeline` (fail-fast без Gst-объектов — тестируемость)
+- Удалены мёртвые поля `ChannelStrip.left_level/right_level`
+- `requirements.txt`: комментарии про системные пакеты (gtk4, gst-python,
+  плагины base/good, PipeWire/PulseAudio)
+- `requirements-dev.txt`: pytest, meson, ninja
+- `meson.build`: run/check/lint через venv-интерпретатор (fallback — PATH)
+- `.gitignore`: `.pytest_cache/`
+- AGENTS.md синхронизирован с кодом: структура с tests/, модели, команды,
+  ключевые решения Фаз 11–15, пайплайны с volume, порядок работ 1–16
+- **Создано:** `tests/`, `requirements-dev.txt`, `pytest.ini`
+- **Изменено:** `src/pipeline.py`, `src/models.py`,
+  `src/dialogs/add_source_dialog.py`, `meson.build`, `requirements.txt`,
+  `.gitignore`, `AGENTS.md`, `PLAN.md`
