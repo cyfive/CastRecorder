@@ -24,6 +24,10 @@ ninja -C build run
 
 # Тесты
 pytest tests/            # или: ninja -C build check
+
+# Dev-установка иконки и .desktop в сессию пользователя (~/.local/share)
+./data/install-dev.sh            # или: ninja -C build install-dev
+./data/install-dev.sh uninstall  # убрать
 ```
 
 ## Архитектура
@@ -38,6 +42,7 @@ pytest tests/            # или: ninja -C build check
 ```
 src/
 ├── main.py               # Gtk.Application
+├── app_info.py           # APP_ID/APP_ICON_NAME, поиск бандл-иконок
 ├── project.py            # Project — YAML load/save (валидация, ValueError)
 ├── window.py             # MainWindow
 ├── models.py             # ChannelStrip (RecordingSession — в pipeline.py)
@@ -60,6 +65,13 @@ tests/
 ├── test_device_monitor.py  # ID-ключи, доступность, каналы (моки)
 ├── test_source_row.py      # виджет-тесты SourceRow (mute/volume сигналы)
 ├── test_window_preview.py  # window-level: индикатор переживает mute roundtrip
+└── test_branding.py        # иконка/логотип/desktop: файлы, резолв, wiring
+data/
+├── logo.png               # оригинал логотипа (About)
+├── icons/hicolor/…        # бандл hicolor-дерева (48–512) + index.theme
+├── ru.braininside.castrecorder.desktop.in  # шаблон (@PROJECT_ROOT@)
+└── install-dev.sh         # установка/удаление иконок+.desktop в ~/.local/share
+cast-recorder              # dev-лаунчер (venv → system python, `-m src`)
 ```
 
 ## Ключевые решения
@@ -85,6 +97,7 @@ tests/
 - **Имена файлов (Phase 13):** `{sanitize(name)}_{index:02d}_{ts}.wav` — уникальность при дублях устройств; `_check_output_dir()` возвращает bool
 - **DeviceMonitor (Phase 14):** один проход Source+Sink с кэшем ~1 с; `get_device_availability(ids)` — батч-проверка; app-id `ru.braininside.castrecorder`
 - **Ошибки (Phase 15):** один AlertDialog за раз (подавленные — в stderr); у AddSourceDialog статус-строка вместо молчаливых сбоев preview
+- **Брендинг:** `app_info.py` — единый `APP_ID` = `APP_ICON_NAME` = `ru.braininside.castrecorder`; About — `set_logo_icon_name`, окно — `set_icon_name`; для запуска из исходников `add_bundled_icons_search_path()` регистрирует `data/icons` как base-dir тем (GTK объединяет бандл с системным hicolor — `add_search_path` ждёт base dir, не сам каталог темы); `data/install-dev.sh` ставит иконки + .desktop в `~/.local/share` (см. также диалоги про Flatpak позже)
 
 ## Git
 

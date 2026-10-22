@@ -18,13 +18,15 @@ gi.require_version('Gtk', '4.0')
 
 from gi.repository import Gtk
 
+from ..app_info import APP_ICON_NAME
+
 
 class AboutDialog:
     @staticmethod
-    def show(parent):
+    def build(parent=None) -> Gtk.AboutDialog:
+        """Create the About dialog (GTK 4 AboutDialog is a Gtk.Window;
+        there is no response signal — connect to 'closed' if needed)."""
         about = Gtk.AboutDialog(
-            transient_for=parent,
-            modal=True,
             program_name='Cast Recorder',
             version='0.1.0',
             copyright='Stanislav V. Emets',
@@ -32,4 +34,12 @@ class AboutDialog:
             website_label='braininside.ru',
             license_type=Gtk.License.GPL_3_0,
         )
-        about.present()
+        if parent is not None:
+            about.set_transient_for(parent)
+            about.set_modal(True)
+        about.set_logo_icon_name(APP_ICON_NAME)
+        return about
+
+    @staticmethod
+    def show(parent):
+        AboutDialog.build(parent).present()

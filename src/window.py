@@ -23,6 +23,7 @@ from pathlib import Path
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 from .device_monitor import get_device_availability
+from .app_info import APP_ICON_NAME, add_bundled_icons_search_path
 from .dialogs.add_source_dialog import AddSourceDialog
 from .dialogs.export_dialog import ExportDialog
 from .dialogs.settings_dialog import SettingsDialog
@@ -48,6 +49,11 @@ class MainWindow(Gtk.ApplicationWindow):
 
         self.set_title('Cast Recorder')
         self.set_default_size(800, 600)
+        # The window icon resolves from the theme; when running from the
+        # source tree nothing is installed, so register the bundled
+        # hicolor tree first (no-op when already registered or installed).
+        add_bundled_icons_search_path()
+        self.set_icon_name(APP_ICON_NAME)
 
         self._build_menu()
         self._build_header()

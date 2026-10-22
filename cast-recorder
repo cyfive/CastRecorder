@@ -1,0 +1,11 @@
+#!/bin/bash
+# Development launcher for Cast Recorder.
+# Runs the app from the source tree; prefers the project venv when present.
+# Used by the generated .desktop entry (data/install-dev.sh) until the app
+# is properly packaged (Flatpak).
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+cd "$ROOT" || exit 1
+if [ -x "$ROOT/venv/bin/python3" ]; then
+    exec "$ROOT/venv/bin/python3" -m src "$@"
+fi
+exec python3 -m src "$@"

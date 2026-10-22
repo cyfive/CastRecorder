@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Cast Recorder
+GenericName=Podcast Recorder
+Comment=Record multi-channel podcasts
+Exec=@PROJECT_ROOT@/cast-recorder
+Icon=ru.braininside.castrecorder
+Terminal=false
+Categories=AudioVideo;Audio;
+Keywords=podcast;record;audio;microphone;
+StartupWMClass=ru.braininside.castrecorder

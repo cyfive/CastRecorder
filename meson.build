@@ -19,6 +19,10 @@ run_target('check',
   command: [python, '-m', 'pytest', meson.current_source_dir() / 'tests'],
 )
 
+run_target('install-dev',
+  command: [find_program('data/install-dev.sh')],
+)
+
 run_target('lint',
   command: [python, '-m', 'flake8', 'src/'],
 )

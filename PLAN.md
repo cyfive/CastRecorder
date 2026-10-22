@@ -461,3 +461,38 @@ AddSourceDialog:
   сессию по отдельности и не видели сквозную сборку; новый тест падает на
   пре-фикс коде и проходит на HEAD. Skip без дисплея.
 - **Изменено:** `tests/test_window_preview.py`, `AGENTS.md`, `PLAN.md`
+
+### Брендинг — логотип в About, иконка окна, .desktop ✅
+Запрос: сгенерированный логотип (PNG 633×639, тёмный фон) использовать в
+About, как иконку окна и в desktop-файле.
+
+- **Ассеты:** `data/logo.png` — оригинал; `data/icons/hicolor/
+  {48,64,128,256,512}x…/apps/ru.braininside.castrecorder.png` —
+  центр-кроп до квадрата (633×639 → 633×633) + Lanczos; `index.theme`
+  (Fixed, Applications). Artwork не менялся — только геометрия.
+- **`src/app_info.py`:** `APP_ID = APP_ICON_NAME = ru.braininside.castrecorder`,
+  пути к ассетам, идемпотентный `add_bundled_icons_search_path()` —
+  регистрирует `data/icons` как **base dir** икон-тем: GTK сканирует
+  элементы search path на подкаталоги-темы и объединяет найденный
+  `hicolor` с системным fallback (выяснено по докам `set_search_path`;
+  регистрация самой темы `data/icons/hicolor` не работает —
+  `has_icon` оставался False).
+- **Wiring:** `do_startup` — регистрация пути (для ранних лукапов) и
+  повторно в `MainWindow.__init__` (когда дисплей точно есть);
+  окно — `set_icon_name(APP_ICON_NAME)`; About — `set_logo_icon_name`
+  (`AboutDialog.build()` выделен из `show()` для тестируемости).
+- **Desktop:** `cast-recorder` — dev-лаунчер (venv → системный python,
+  `python -m src`); `data/ru.braininside.castrecorder.desktop.in`
+  (`Exec=@PROJECT_ROOT@/cast-recorder`, `Icon`, `StartupWMClass=app-id`);
+  `data/install-dev.sh [uninstall]` — ставит иконки в
+  `~/.local/share/icons/hicolor/<size>/apps/` (index.theme пользователя
+  не трогаем) и генерит .desktop в `~/.local/share/applications`;
+  `desktop-file-validate` проходит. `ninja -C build install-dev`.
+- **Тесты:** `tests/test_branding.py` — 7: ассеты на месте,
+  desktop-шаблон ссылается на иконку/лаунчер, лаунчер +x, иконка
+  резолвится из бандла, `MainWindow.get_icon_name`,
+  `AboutDialog.build().get_logo_icon_name`. Итого в suite — 43.
+- **Создано:** `data/` (logo, icons, desktop.in, install-dev.sh),
+  `cast-recorder`, `src/app_info.py`, `tests/test_branding.py`
+- **Изменено:** `src/main.py`, `src/window.py`,
+  `src/dialogs/about_dialog.py`, `meson.build`, `AGENTS.md`, `PLAN.md`

@@ -24,6 +24,7 @@ from gi.repository import Gio, GLib, Gst, Gtk
 
 from .dialogs.about_dialog import AboutDialog
 from .dialogs.new_project_dialog import NewProjectDialog
+from .app_info import APP_ID, add_bundled_icons_search_path
 from .models import Project, ChannelStrip
 from .project import ProjectManager
 from .window import MainWindow
@@ -32,7 +33,7 @@ from .window import MainWindow
 class Application(Gtk.Application):
     def __init__(self):
         super().__init__(
-            application_id='ru.braininside.castrecorder',
+            application_id=APP_ID,
             flags=Gio.ApplicationFlags.FLAGS_NONE,
         )
         self.current_project: Project | None = None
@@ -43,6 +44,11 @@ class Application(Gtk.Application):
         Gtk.Application.do_startup(self)
 
         Gst.init(None)
+
+        # Runs from the source tree have nothing installed: register the
+        # bundled hicolor tree so the app icon resolves. Idempotent, and a
+        # no-op once the icon is installed into a real theme.
+        add_bundled_icons_search_path()
 
         new_project = Gio.SimpleAction.new('new-project', None)
         new_project.connect('activate', self.on_new_project)
