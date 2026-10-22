@@ -21,7 +21,7 @@ from pathlib import Path
 
 from gi.repository import Gdk, Gio, GLib, Gtk
 
-from .device_monitor import device_exists
+from .device_monitor import get_device_availability
 from .dialogs.add_source_dialog import AddSourceDialog
 from .dialogs.export_dialog import ExportDialog
 from .dialogs.settings_dialog import SettingsDialog
@@ -173,12 +173,12 @@ class MainWindow(Gtk.ApplicationWindow):
                 on_volume_changed=lambda v, s=source: self._on_volume_changed(s, v),
                 on_mute_toggled=lambda m, s=source: self._on_mute_toggled(s, m),
             )
-            available = device_exists(source.device_id)
-            channel.set_device_available(available)
             box.append(channel)
             self._channels.append(channel)
 
         self._scrolled.set_child(box)
+        # _start_device_poll() refreshes availability for every channel at
+        # once (single device monitor pass) before the first poll tick.
         self._start_device_poll()
         self._start_previews()
 
@@ -215,20 +215,35 @@ class MainWindow(Gtk.ApplicationWindow):
     def _refresh_device_availability(self):
         if self.project is None or not self._channels:
             return
+        availability = get_device_availability(
+            [s.device_id for s in self.project.sources]
+        )
         for source, channel in zip(self.project.sources, self._channels):
-            try:
-                available = device_exists(source.device_id)
-                channel.set_device_available(available)
-            except Exception:
-                pass
+            channel.set_device_available(availability.get(source.device_id, False))
 
     def _poll_device_availability(self) -> bool:
         self._refresh_device_availability()
         return True
 
     def _on_level(self, index: int, left: float, right: float | None):
-        if index < len(self._channels):
-            GLib.idle_add(self._channels[index].set_levels, left, right)
+        if index >= len(self._channels):
+            return
+        # A source flagged stereo that only ever delivers one channel is
+        # really mono (its template caps were a range) — fix the layout once
+        # and rebuild the rows. Skipped while recording: rebuilding would
+        # tear down the session.
+        if (
+            right is None
+            and self.project is not None
+            and index < len(self.project.sources)
+            and self.project.sources[index].is_stereo
+            and not self.is_recording()
+        ):
+            self.project.sources[index].is_stereo = False
+            self._mark_dirty()
+            self._show_project_content()
+            return
+        GLib.idle_add(self._channels[index].set_levels, left, right)
 
     def is_recording(self) -> bool:
         """True while a recording is active or being stopped."""

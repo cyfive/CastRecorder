@@ -337,3 +337,23 @@ audiomixer ! audioconvert ! wavenc ! filesink location=merged.wav
   подтверждение перезаписи через `Gtk.AlertDialog`
 - **Изменено:** `src/pipeline.py`, `src/window.py`,
   `src/dialogs/export_dialog.py`, `PLAN.md`
+
+### Фаза 14 — Надёжность ✅
+- `MergeSession`: `_progress_id` инициализирован в `__init__` (раньше `cancel()`
+  до `start()` давал `AttributeError`); `start()`/`cancel()` идемпотентны,
+  `on_finished` вызывается ровно один раз (`_notify_finished`)
+- `ProjectManager.load()`: валидация структуры (mapping сверху, `sources` —
+  список, источники — mapping), неверные типы полей → значения по умолчанию,
+  битый YAML → `ValueError`; `main._on_open_file` ловит `OSError|ValueError`
+  и показывает диалог вместо трейсбека
+- Единый app-id `ru.braininside.podcastrecorder` (код ↔ flatpak-манифест)
+- `device_monitor`: один проход `Gst.DeviceMonitor` (фильтры `Audio/Source` +
+  `Audio/Sink` сразу) с кэшем на 1 с — вместо создания нового монитора на
+  каждый вызов `device_exists` (каждый источник × каждые 3 с → фризы UI);
+  `get_device_availability(ids)` проверяет все источники одним вызовом
+- `_get_channel_count()`: обработка `Gst.IntRange` в template caps
+  (раньше диапазон каналов всегда определялся как стерео)
+- Авто-коррекция моно: если «стерео»-источник выдаёт один канал в level-сообщениях,
+  `is_stereo` исправляется и строки перестраиваются один раз (не во время записи)
+- **Изменено:** `src/pipeline.py`, `src/project.py`, `src/main.py`,
+  `src/device_monitor.py`, `src/window.py`, `PLAN.md`

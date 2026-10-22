@@ -450,15 +450,28 @@ class MergeSession:
         self._on_finished = on_finished
         self._on_error = on_error
         self._pipeline: Gst.Pipeline | None = None
+        self._progress_id: int | None = None
         self._cancelled = False
+        self._started = False
+        self._finished = False
 
     def start(self):
+        if self._started or self._finished:
+            return
+        self._started = True
         self._build_pipeline()
         self._pipeline.set_state(Gst.State.PLAYING)
 
     def cancel(self):
         self._cancelled = True
         self._cleanup()
+        self._notify_finished()
+
+    def _notify_finished(self):
+        """Report completion exactly once."""
+        if self._finished:
+            return
+        self._finished = True
         if self._on_finished:
             self._on_finished()
 
@@ -523,19 +536,17 @@ class MergeSession:
         self._cleanup()
         if self._on_progress:
             self._on_progress(1.0)
-        if self._on_finished:
-            self._on_finished()
+        self._notify_finished()
 
     def _on_error_msg(self, bus, msg):
-        err, debug = msg.parse_error()
+        err, _debug = msg.parse_error()
         self._cleanup()
         if self._on_error:
             self._on_error(str(err))
-        if self._on_finished:
-            self._on_finished()
+        self._notify_finished()
 
     def _cleanup(self):
-        if self._progress_id:
+        if self._progress_id is not None:
             GLib.source_remove(self._progress_id)
             self._progress_id = None
         if self._pipeline:

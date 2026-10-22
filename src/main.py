@@ -32,7 +32,7 @@ from .window import MainWindow
 class Application(Gtk.Application):
     def __init__(self):
         super().__init__(
-            application_id='com.podcastrecorder.app',
+            application_id='ru.braininside.podcastrecorder',
             flags=Gio.ApplicationFlags.FLAGS_NONE,
         )
         self.current_project: Project | None = None
@@ -159,13 +159,19 @@ class Application(Gtk.Application):
     def _on_open_file(self, dialog, result):
         try:
             file = dialog.open_finish(result)
-            if not file:
-                return
-            path = file.get_path()
-            project = ProjectManager.load(path)
-            self._set_project(project, path)
         except GLib.Error:
-            pass
+            return
+        if not file:
+            return
+        path = file.get_path()
+        try:
+            project = ProjectManager.load(path)
+        except (OSError, ValueError) as e:
+            win = self._get_win()
+            if win:
+                win._show_error(f'Cannot open project:\n{path}\n\n{e}')
+            return
+        self._set_project(project, path)
 
     def on_close_project(self, action, param):
         win = self._get_win()
