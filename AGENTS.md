@@ -57,7 +57,9 @@ tests/
 ├── conftest.py             # Gst.init fixture, pump main context
 ├── test_project.py         # ProjectManager save/load/валидация
 ├── test_pipeline.py        # сессия, пути, интеграция на audiotestsrc
-└── test_device_monitor.py  # ID-ключи, доступность, каналы (моки)
+├── test_device_monitor.py  # ID-ключи, доступность, каналы (моки)
+├── test_source_row.py      # виджет-тесты SourceRow (mute/volume сигналы)
+├── test_window_preview.py  # window-level: индикатор переживает mute roundtrip
 ```
 
 ## Ключевые решения
