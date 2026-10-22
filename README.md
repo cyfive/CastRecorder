@@ -7,8 +7,6 @@ file afterwards.
 
 Built with Python, GTK 4 and GStreamer.
 
-![Interface overview](docs/all-interfaces.svg)
-
 ## Features
 
 - **Per-source recording** — every input is captured into a separate WAV
