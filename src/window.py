@@ -16,6 +16,7 @@
 import gi
 gi.require_version('Gtk', '4.0')
 
+import os
 from pathlib import Path
 
 from gi.repository import Gdk, Gio, GLib, Gtk
@@ -246,7 +247,8 @@ class MainWindow(Gtk.ApplicationWindow):
                 session.stop()
                 self._update_action_buttons()
                 return
-        self._check_output_dir()
+        if not self._check_output_dir():
+            return
         if session is not None:
             session.halt()  # tear down preview pipelines
             self._session = None
@@ -300,15 +302,29 @@ class MainWindow(Gtk.ApplicationWindow):
             output_dir=self.project.output_dir,
         ).present()
 
-    def _check_output_dir(self):
-        if not self.project or not self.project.output_dir:
-            return
-        out = Path(self.project.output_dir)
-        if not out.exists():
-            try:
-                out.mkdir(parents=True, exist_ok=True)
-            except OSError as e:
-                self._show_error(f'Cannot create output directory:\n{e}')
+    def _check_output_dir(self) -> bool:
+        """Ensure the project output directory is set, exists and is
+        writable. Returns True when recording may proceed (an error dialog
+        is shown otherwise)."""
+        if not self.project:
+            return False
+        raw = (self.project.output_dir or '').strip()
+        if not raw:
+            self._show_error(
+                'Output directory is not set.\n'
+                'Set it in Project Settings (Ctrl+,) before recording.'
+            )
+            return False
+        out = Path(raw)
+        try:
+            out.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            self._show_error(f'Cannot create output directory:\n{e}')
+            return False
+        if not os.access(out, os.W_OK):
+            self._show_error(f'Output directory is not writable:\n{out}')
+            return False
+        return True
 
     def _on_pipeline_error(self, message: str):
         GLib.idle_add(self._show_error, message)

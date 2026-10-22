@@ -322,3 +322,18 @@ audiomixer ! audioconvert ! wavenc ! filesink location=merged.wav
 - Поле `muted` в YAML стало рабочим: восстанавливается при открытии проекта
 - **Изменено:** `src/pipeline.py`, `src/widgets/source_row.py`,
   `src/widgets/channel_box.py`, `src/window.py`, `PLAN.md`
+
+### Фаза 13 — Уникальные файлы и валидация output_dir ✅
+- `_output_path()`: `{sanitize(name)}_{index:02d}_{timestamp}.wav` — индекс
+  источника защищает от коллизии при дубле устройства (один таймстамп на сессию);
+  счётчик-суффикс — от перезаписи при повторной записи в ту же секунду
+- `sanitize_name()`: `re.sub(r'[^\w.-]+', '_')` вместо замены только `' '`/`'/'`;
+  пустое имя → `source`
+- `_check_output_dir()` → `bool`: пустой путь → ошибка (раньше файлы молча
+  писались в текущий каталог), недоступный/не-writable каталог → ошибка;
+  проверка выполняется до остановки preview-сессии
+- ExportDialog: вывод в текущий `project.output_dir` (раньше — в каталог первой
+  записи), `basename()` от имени (защита от `../`), автодобавление `.wav`,
+  подтверждение перезаписи через `Gtk.AlertDialog`
+- **Изменено:** `src/pipeline.py`, `src/window.py`,
+  `src/dialogs/export_dialog.py`, `PLAN.md`

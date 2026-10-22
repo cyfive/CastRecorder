@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from pathlib import Path
 from typing import Callable
@@ -44,6 +45,12 @@ def _db_to_level(db: float) -> float:
     if db > 0:
         return 1.0
     return (db + 60) / 60
+
+
+def sanitize_name(name: str) -> str:
+    """Make a filesystem-safe name from a source name."""
+    safe = re.sub(r'[^\w.-]+', '_', name).strip('_.-')
+    return safe or 'source'
 
 
 class _PerSourcePipeline:
@@ -416,9 +423,20 @@ class RecordingSession:
         self._pipelines.clear()
 
     def _output_path(self, source: ChannelStrip, index: int) -> str:
+        """Unique WAV path: {name}_{index:02d}_{timestamp}.wav in output_dir.
+
+        The index keeps duplicate source names (e.g. the same device added
+        twice) from colliding — they share one session timestamp; an extra
+        counter handles re-records within the same second."""
         ts = time.strftime('%Y%m%d_%H%M%S')
-        safe_name = source.name.replace(' ', '_').replace('/', '_')
-        return str(Path(self._output_dir) / f'{safe_name}_{ts}.wav')
+        base = f'{sanitize_name(source.name)}_{index:02d}_{ts}'
+        out = Path(self._output_dir)
+        path = out / f'{base}.wav'
+        counter = 1
+        while path.exists():
+            path = out / f'{base}_{counter}.wav'
+            counter += 1
+        return str(path)
 
 
 class MergeSession:

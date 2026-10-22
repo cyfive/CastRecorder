@@ -36,6 +36,7 @@ class ExportDialog(Gtk.Window):
             resizable=False,
         )
         self._source_paths = source_paths
+        self._output_dir = output_dir
         self._merge: MergeSession | None = None
         self._finished = False
         self._cancelled = False
@@ -97,13 +98,40 @@ class ExportDialog(Gtk.Window):
         vbox.append(btn_box)
 
     def _on_export(self, button):
-        name = self._file_entry.get_text().strip()
+        name = os.path.basename(self._file_entry.get_text().strip())
         if not name:
             return
+        if not name.lower().endswith('.wav'):
+            name += '.wav'
 
-        out_dir = os.path.dirname(self._source_paths[0]) if self._source_paths else '/tmp'
+        out_dir = self._output_dir or (
+            os.path.dirname(self._source_paths[0]) if self._source_paths else '/tmp'
+        )
         output_path = os.path.join(out_dir, name)
 
+        if os.path.exists(output_path):
+            dialog = Gtk.AlertDialog(
+                message=f'Overwrite "{name}"?',
+                detail='A file with this name already exists '
+                       'in the output directory.',
+            )
+            dialog.set_buttons(['Cancel', 'Overwrite'])
+            dialog.set_cancel_button(0)
+            dialog.set_default_button(1)
+            dialog.choose(self, None, self._on_overwrite_confirm, output_path)
+            return
+
+        self._start_merge(output_path)
+
+    def _on_overwrite_confirm(self, dialog, result, output_path):
+        try:
+            btn = dialog.choose_finish(result)
+        except GLib.Error:
+            return
+        if btn == 1:
+            self._start_merge(output_path)
+
+    def _start_merge(self, output_path: str):
         self._export_btn.set_sensitive(False)
         self._cancel_btn.set_label('Cancel')
         self._progress_bar.set_visible(True)
