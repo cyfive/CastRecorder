@@ -1,4 +1,4 @@
-project('podcast-recorder', 'c',
+project('cast-recorder', 'c',
   version: '0.1.0',
   meson_version: '>= 0.60.0',
 )

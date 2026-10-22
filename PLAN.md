@@ -1,4 +1,4 @@
-# Podcast Recorder — План разработки
+# Cast Recorder — План разработки
 
 ## Технологии
 
@@ -21,7 +21,7 @@ GNU General Public License v3 or later (GPL-3.0-or-later).
 ## Структура проекта
 
 ```
-podcast-recorder/
+cast-recorder/
 ├── data/                     # .ui / .css / .gresource.xml
 ├── src/
 │   ├── __init__.py
@@ -61,13 +61,13 @@ podcast-recorder/
 
 - Заголовок: «About»
 - Логотип
-- Название: «Podcast Recorder»
+- Название: «Cast Recorder»
 - Автор: «Stanislav V. Emets <stas@emets.su>»
 - Версия: 0.1.0
 - Ссылка: `http://braininside.ru`
 - Лицензия: GPL-3.0-or-later
 
-### Главное окно «Podcast Recorder»
+### Главное окно «Cast Recorder»
 
 - **HeaderBar** + **Hamburger Menu** (Gtk.MenuButton с PopoverMenu)
 - **Кнопки ActionBar:**
@@ -346,7 +346,7 @@ audiomixer ! audioconvert ! wavenc ! filesink location=merged.wav
   список, источники — mapping), неверные типы полей → значения по умолчанию,
   битый YAML → `ValueError`; `main._on_open_file` ловит `OSError|ValueError`
   и показывает диалог вместо трейсбека
-- Единый app-id `ru.braininside.podcastrecorder` (код ↔ flatpak-манифест)
+- Единый app-id `ru.braininside.castrecorder` (код ↔ flatpak-манифест)
 - `device_monitor`: один проход `Gst.DeviceMonitor` (фильтры `Audio/Source` +
   `Audio/Sink` сразу) с кэшем на 1 с — вместо создания нового монитора на
   каждый вызов `device_exists` (каждый источник × каждые 3 с → фризы UI);

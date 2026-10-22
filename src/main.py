@@ -32,7 +32,7 @@ from .window import MainWindow
 class Application(Gtk.Application):
     def __init__(self):
         super().__init__(
-            application_id='ru.braininside.podcastrecorder',
+            application_id='ru.braininside.castrecorder',
             flags=Gio.ApplicationFlags.FLAGS_NONE,
         )
         self.current_project: Project | None = None

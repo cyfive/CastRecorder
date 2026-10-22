@@ -25,7 +25,7 @@ class AboutDialog:
         about = Gtk.AboutDialog(
             transient_for=parent,
             modal=True,
-            program_name='Podcast Recorder',
+            program_name='Cast Recorder',
             version='0.1.0',
             copyright='Stanislav V. Emets',
             website='http://braininside.ru',

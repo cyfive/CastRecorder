@@ -1,9 +1,9 @@
 {
-  "app-id": "ru.braininside.podcastrecorder",
+  "app-id": "ru.braininside.castrecorder",
   "runtime": "org.gnome.Platform",
   "runtime-version": "47",
   "sdk": "org.gnome.Sdk",
-  "command": "podcast-recorder",
+  "command": "cast-recorder",
   "finish-args": [
     "--socket=wayland",
     "--socket=fallback-x11",
@@ -21,15 +21,15 @@
       ]
     },
     {
-      "name": "podcast-recorder",
+      "name": "cast-recorder",
       "buildsystem": "simple",
       "build-commands": [
         "cp -r src /app/src",
         "cp -r LICENSE /app/",
         "mkdir -p /app/bin",
-        "echo '#!/bin/sh' > /app/bin/podcast-recorder",
-        "echo 'exec python3 -m src' >> /app/bin/podcast-recorder",
-        "chmod +x /app/bin/podcast-recorder"
+        "echo '#!/bin/sh' > /app/bin/cast-recorder",
+        "echo 'exec python3 -m src' >> /app/bin/cast-recorder",
+        "chmod +x /app/bin/cast-recorder"
       ],
       "sources": [
         {

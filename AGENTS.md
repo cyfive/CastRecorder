@@ -1,6 +1,6 @@
 # AGENTS.md
 
-## Проект: Podcast Recorder
+## Проект: Cast Recorder
 
 Приложение для многоканальной записи подкастов. Python 3.11+ / GTK 4 / GStreamer.
 
@@ -81,7 +81,7 @@ tests/
 - **Lifecycle записи (Phase 11):** состояния сессии `idle/recording/stopping`; `stop()` идемпотентен, EOS → финализация WAV; `halt()` — принудительный teardown; клики Record во время `stopping` игнорируются; close-request: подтверждение при записи, Save/Discard/Cancel при dirty; title с `*`
 - **Громкость и mute (Phase 12):** элемент `volume` до `level`/`tee` — влияет на запись и индикаторы; кнопка Mute (`volume=0`); live-обновление через `session.set_volume/set_muted`
 - **Имена файлов (Phase 13):** `{sanitize(name)}_{index:02d}_{ts}.wav` — уникальность при дублях устройств; `_check_output_dir()` возвращает bool
-- **DeviceMonitor (Phase 14):** один проход Source+Sink с кэшем ~1 с; `get_device_availability(ids)` — батч-проверка; app-id `ru.braininside.podcastrecorder`
+- **DeviceMonitor (Phase 14):** один проход Source+Sink с кэшем ~1 с; `get_device_availability(ids)` — батч-проверка; app-id `ru.braininside.castrecorder`
 - **Ошибки (Phase 15):** один AlertDialog за раз (подавленные — в stderr); у AddSourceDialog статус-строка вместо молчаливых сбоев preview
 
 ## Git

@@ -46,7 +46,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._close_after_stop = False
         self._error_dialog_open = False
 
-        self.set_title('Podcast Recorder')
+        self.set_title('Cast Recorder')
         self.set_default_size(800, 600)
 
         self._build_menu()
@@ -349,7 +349,7 @@ class MainWindow(Gtk.ApplicationWindow):
         # One error dialog at a time: bursts (e.g. several devices failing
         # at once) would otherwise stack dialogs on top of each other.
         if self._error_dialog_open:
-            print(f'podcast-recorder: suppressed error: {message}',
+            print(f'cast-recorder: suppressed error: {message}',
                   file=sys.stderr)
             return
         self._error_dialog_open = True
@@ -554,14 +554,14 @@ class MainWindow(Gtk.ApplicationWindow):
         self.project = None
         self.project_path = None
         self.project_dirty = False
-        self.set_title('Podcast Recorder')
+        self.set_title('Cast Recorder')
         self._show_empty_state()
 
     def _update_title(self):
         if self.project and self.project.name:
-            title = f'{self.project.name} — Podcast Recorder'
+            title = f'{self.project.name} — Cast Recorder'
         else:
-            title = 'Podcast Recorder'
+            title = 'Cast Recorder'
         if self.project_dirty:
             title = f'* {title}'
         self.set_title(title)

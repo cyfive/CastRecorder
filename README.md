@@ -1,4 +1,4 @@
-# Podcast Recorder
+# Cast Recorder
 
 A multichannel podcast recording application for Linux. Each input source
 (microphone, line input, or the monitor of an output) is recorded into its
@@ -154,7 +154,7 @@ src/
 ## Flatpak
 
 A Flatpak manifest (`flatpak-manifest.json`, app id
-`ru.braininside.podcastrecorder`) is included; packaging is planned once the
+`ru.braininside.castrecorder`) is included; packaging is planned once the
 prototype is approved.
 
 ## License
